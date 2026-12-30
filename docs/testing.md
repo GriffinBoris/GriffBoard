@@ -23,6 +23,7 @@ Recording tests that require a selected model skip without one. The insertion te
 - Focus a messaging field, drag the mic and dismiss the keyboard. Reopen the keyboard and confirm the mic returns at its saved position.
 - Check that the mic stays hidden in phone, number, date and password fields.
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
+- Press a volume key while recording. Confirm the timer keeps advancing while the volume panel appears and disappears. Switch to another field and confirm dictation stops with an explanation.
 - Cancel recording and transcription separately. Switch fields, move the cursor, switch apps and lock the phone during each operation.
 - Try a recording longer than 30 seconds. Check the timer and waveform.
 - Test the shortcut panel, including explicit Copy in an unsupported editor and the Samsung side-button assignment.
@@ -31,6 +32,8 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For 0.5.1, opening the volume panel reproduced an unexpected cancellation on 0.5.0. After an in-place upgrade on the Android 16 ARM64 emulator, Tiny English and the floating mic setting were preserved. Recording continued through the volume panel and stopped with an explanation on an app switch. All 11 device tests passed offline in a single instrumentation run, including fixture insertion after a simulated System UI event. The Galaxy S26 Ultra still needs a physical check.
 
 The Android 16 ARM64 emulator ran all 11 instrumentation tests with Gboard and Tiny English selected. All passed with airplane mode on and Wi-Fi off. The insertion test used the bundled speech fixture. The microphone test separately checked recording beyond 30 seconds and restart. Manual checks covered the mic and recording controls in Android Settings search, dragging the mic, and hiding it when the keyboard closes. The 20 JVM tests, debug and release lint, APK signature, and 16 KB alignment checks passed.
 

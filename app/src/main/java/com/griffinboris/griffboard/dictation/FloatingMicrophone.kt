@@ -30,6 +30,7 @@ class FloatingMicrophone(
     start: () -> Unit,
     finish: () -> Unit,
     cancel: () -> Unit,
+    keyboardHidden: () -> Unit,
 ) : FrameLayout(context) {
     private val size = context.dp(56)
     private val mic = button(R.drawable.ic_microphone, "Start dictation. Drag to move.", start)
@@ -80,7 +81,7 @@ class FloatingMicrophone(
                 importantForAccessibility = if (visible) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 position.flags = if (visible) position.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                     else position.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                if (!visible) cancel()
+                if (!visible) keyboardHidden()
                 place()
             }
             insets

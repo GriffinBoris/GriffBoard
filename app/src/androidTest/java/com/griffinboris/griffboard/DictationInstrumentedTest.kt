@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.inputmethod.EditorInfo
@@ -132,7 +133,7 @@ class DictationInstrumentedTest {
                 saveScreenshot("dictation-recording.png")
                 scenario.onActivity { second.requestFocus() }
                 await { node("Record") != null }
-                assertNotNull(node("The text field changed. Tap Record to start again."))
+                assertNotNull(node("Dictation stopped because the text field changed."))
                 click("Record")
                 await { node("Stop") != null }
                 click("Close")
@@ -167,6 +168,8 @@ class DictationInstrumentedTest {
                 await { node(mic) != null }
                 click(mic)
                 await { node("Done. Insert dictation") != null }
+                announceWindow("com.android.systemui", fullScreen = false)
+                assertNotNull(node("Done. Insert dictation"))
                 click("Done. Insert dictation")
                 await { node("Transcribing…") != null }
                 await(60_000) { node(mic) != null }
@@ -218,9 +221,18 @@ class DictationInstrumentedTest {
                 saveScreenshot("field-mic.png")
                 click(microphone)
                 await { node(done) != null }
+                announceWindow("com.android.systemui", fullScreen = false)
                 await { node("0:01") != null }
                 saveScreenshot("field-recording.png")
                 click("Cancel dictation")
+                await { node(microphone) != null }
+                click(microphone)
+                await { node(done) != null }
+                announceWindow("com.android.systemui", fullScreen = true)
+                await { node(microphone) != null }
+                click(microphone)
+                await { node(done) != null }
+                announceWindow("com.android.settings", fullScreen = false)
                 await { node(microphone) != null }
                 click(microphone)
                 await { node(done) != null }
@@ -283,6 +295,17 @@ class DictationInstrumentedTest {
             preferences.tile = saved[3]
             instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
             if (previousTiles != "null") shell("settings put secure sysui_qs_tiles '$previousTiles'")
+        }
+    }
+
+    private fun announceWindow(owner: String, fullScreen: Boolean) {
+        instrumentation.runOnMainSync {
+            val event = AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
+                packageName = owner
+                eventTime = SystemClock.uptimeMillis()
+                isFullScreen = fullScreen
+            }
+            DictationAccessibilityService.active!!.onAccessibilityEvent(event)
         }
     }
 

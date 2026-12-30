@@ -108,36 +108,43 @@ class DictationAccessibilityService : AccessibilityService() {
 
     override fun onCreateInputMethod() = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
-            editorChanged()
+            val reason = if (restarting) "Dictation stopped because the editor restarted."
+                else "Dictation stopped because a new text field opened."
+            cancelSession(reason)
             refreshFloatingButton()
         }
         override fun onFinishInput() {
-            editorChanged()
+            cancelSession("Dictation stopped because the text field changed.")
             removeBubble()
         }
         override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int,
             newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
-            if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) editorChanged()
+            if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+                cancelSession("Dictation stopped because the cursor or selection moved.")
+            }
         }
     }
 
-    private fun editorChanged() {
+    private fun cancelSession(reason: String? = null) {
         session.invalidate()
         target = null
-        if (voice.state != VoiceController.State.IDLE) {
-            voice.cancel()
-            panel?.error("The text field changed. Tap Record to start again.")
-        }
+        if (voice.state == VoiceController.State.IDLE || voice.state == VoiceController.State.CANCELLING) return
+        voice.cancel()
+        if (reason != null && !locked()) showError(reason)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val packageName = event.packageName?.toString() ?: return
         if (event.eventTime < sessionStartTime || packageName == this.packageName) return
+        // System UI announces overlays such as the volume panel while the editor still has focus.
+        if (packageName == "com.android.systemui" && !event.isFullScreen && !locked()) return
         // IMEs announce their own window as the keyboard opens. The editor still belongs to the host app.
         val ime = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         if (ime?.substringBefore('/') == packageName) return
         lastPackage = packageName
-        if ((target != null || voice.state != VoiceController.State.IDLE) && sessionPackage != packageName) editorChanged()
+        if ((target != null || voice.state != VoiceController.State.IDLE) && sessionPackage != packageName) {
+            cancelSession("Dictation stopped because another app opened.")
+        }
     }
 
     fun refreshFloatingButton() {
@@ -154,7 +161,9 @@ class DictationAccessibilityService : AccessibilityService() {
         val position = layout(dp(56), dp(56))
         val view = FloatingMicrophone(this, windows, position, ::startFromBubble, {
             if (voice.state == VoiceController.State.RECORDING) voice.stopRecording()
-        }, ::editorChanged)
+        }, cancel = { cancelSession() }, keyboardHidden = {
+            cancelSession("Dictation stopped because the keyboard closed.")
+        })
         bubble = view
         windows.addView(view, position)
     }
@@ -257,7 +266,7 @@ class DictationAccessibilityService : AccessibilityService() {
 
     private fun removeBubble() {
         bubble?.let {
-            editorChanged()
+            cancelSession()
             windows.removeView(it)
             bubble = null
         }
