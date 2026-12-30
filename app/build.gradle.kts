@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.griffinboris.griffboard"
-        minSdk = 29
+        minSdk = 33
         targetSdk = 37
         versionCode = appVersion.getProperty("versionCode").toInt()
         versionName = appVersion.getProperty("versionName")
@@ -68,6 +68,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.junit)
 }

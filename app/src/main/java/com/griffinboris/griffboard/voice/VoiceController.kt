@@ -67,7 +67,7 @@ class VoiceController(
             } catch (error: IOException) {
                 onError(error.message ?: "Microphone disconnected. Please try again.")
             } catch (error: IllegalStateException) {
-                onError(error.message ?: "Voice typing is unavailable. Please try again.")
+                onError(error.message ?: "Dictation is unavailable. Please try again.")
             } catch (_: SecurityException) {
                 onError("Allow microphone access in GriffBoard settings.")
             } finally {

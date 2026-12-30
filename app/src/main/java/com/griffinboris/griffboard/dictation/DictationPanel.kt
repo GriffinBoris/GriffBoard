@@ -8,7 +8,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.google.android.material.color.MaterialColors
-import com.griffinboris.griffboard.keyboard.VoiceWaveform
+import com.griffinboris.griffboard.voice.VoiceWaveform
 import com.griffinboris.griffboard.settings.SettingsViews
 import com.griffinboris.griffboard.settings.dp
 import com.griffinboris.griffboard.voice.RecordingProgress

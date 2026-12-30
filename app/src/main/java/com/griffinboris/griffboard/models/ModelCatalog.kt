@@ -22,6 +22,8 @@ object ModelCatalog {
             "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"),
         WhisperModel("base-q5_1", "Base · Multilingual", "Compact model with language detection", 59_707_625,
             "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
+        WhisperModel("small.en-q5_1", "Small · English", "For longer English notes · more processing than Base", 190_098_681,
+            "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"),
         WhisperModel("small-q5_1", "Small · Multilingual", "More accuracy, more processing time", 190_085_487,
             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
         WhisperModel("medium-q5_0", "Medium · Multilingual", "High memory use · slower on phones", 539_212_467,

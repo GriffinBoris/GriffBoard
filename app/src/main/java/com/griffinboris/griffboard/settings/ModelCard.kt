@@ -57,7 +57,7 @@ class ModelCard(
         status.text = when {
             active && current.state == WorkInfo.State.RUNNING -> "Downloading · $percent%"
             active -> "Waiting for a network connection…"
-            installed && selected -> "✓ Selected for voice typing"
+            installed && selected -> "✓ Selected for dictation"
             installed -> "Downloaded · ready to use"
             current?.state == WorkInfo.State.FAILED -> current.outputData.getString("error") ?: "Download interrupted. Please retry."
             current?.state == WorkInfo.State.CANCELLED -> "Download cancelled"
@@ -79,11 +79,11 @@ class ModelCard(
             workManager.cancelUniqueWork(ModelDownloadWorker.workName(model))
         } else if (store.installed(model)) {
             store.select(model)
-            changed()
+            activity.finish()
         } else {
             MaterialAlertDialogBuilder(activity)
                 .setTitle("Download ${model.label}?")
-                .setMessage("${model.sizeLabel} will be downloaded from Hugging Face. Wi-Fi is recommended. Once downloaded, voice typing works offline.")
+                .setMessage("${model.sizeLabel} will be downloaded from Hugging Face. Wi-Fi is recommended. Once downloaded, dictation works offline.")
                 .setPositiveButton("Download") { _, _ -> ModelDownloadWorker.enqueue(activity, model) }
                 .setNegativeButton("Cancel", null)
                 .show()

@@ -2,48 +2,44 @@
 
 ## Automated checks
 
-Run `task local:check` for release-script tests, JVM tests, Android lint, and both packaged native ABIs.
+Run `task local:check` for the release-script checks, JVM tests, Android lint and the universal debug APK. The JVM suite covers model integrity and pins, field classification, recording progress, silence rejection, editor isolation, failure recovery and cancellation.
 
-JVM tests cover model size/digest failures, cancellation during downloads, model catalog pins, microphone lifecycle failure/retry, concurrent recording rejection, silence handling, cancellation during transcription, editor session isolation, password-field classification, audio retention beyond 30 seconds, and elapsed-time updates/reset.
+For an Android 13+ test device or emulator with an on-screen keyboard and audio enabled, use these steps.
 
-Run `task local:test:device` on an ARM64 or x86_64 Android emulator/device. Instrumentation checks Unicode deletion, selected-text deletion, editor actions, JNI loading, native cancellation, and invalid model errors. The optional known-speech test uses `jfk.wav` and runs when **Tiny · English** is downloaded in the app; otherwise that single test is skipped.
+1. Install the debug APK with `task local:install` on the selected test device.
+2. In GriffBoard, download and select **Tiny · English**.
+3. Keep Gboard, Samsung Keyboard or another standard keyboard selected.
+4. Run `task local:test:device`.
 
-For a deterministic inference check:
+The device suite temporarily enables GriffBoard Voice and restores the previous Accessibility setting. Use a test device where microphone and notification permission changes are appropriate. The long microphone test records for 31 seconds, then checks cancellation and restart. An emulator started with `-no-audio` cannot supply the samples it needs.
 
-1. Install the debug APK on the test device.
-2. Download **Tiny · English** in GriffBoard.
-3. Run `task local:test:device`.
+The field microphone tests check keyboard visibility, one-tap recording, cancel, field changes, password exclusion and foreground-service cleanup. The insertion test supplies the test APK's public-domain speech fixture through the recorder interface. It exercises the actual Done button, Whisper inference and Android editor connection. The suite also checks composing text, stale connections, waveform animation, the manual panel and its three launch routes.
 
-The test sample is included only in the test APK. The microphone lifecycle test grants microphone permission and records for 31 seconds, then checks cancellation and restart. Run it on an emulator or a device where test recording is appropriate. UI tests verify overlapping finger touches, sentence capitalization, suggestion insertion, elapsed time, fixed keyboard height during recording, and tappable waveform controls. Waveform rendering previews use synthetic signed sample peaks; JVM tests check exact peaks from PCM input.
-
-`DictationInstrumentedTest` requires Android 13+. It temporarily enables the optional Accessibility service on the test device and restores its previous setting afterward. It checks independently disabled defaults, component and notification toggles, all four launch routes, composing-text preservation, stale editor connections, recording cancellation on field changes, restart, and foreground-service cleanup. Use a test emulator with another keyboard selected to verify insertion without switching IMEs. Keep emulator audio enabled for the long microphone test; `-no-audio` prevents that test from receiving its required samples.
+Recording tests that require a selected model skip without one. The insertion test requires Tiny English selected. The native fixture test requires Tiny English installed. Check the report for skipped tests.
 
 ## Physical phone checklist
 
-An emulator cannot establish Galaxy microphone quality, battery use, thermal behavior, or practical model latency. Perform these checks on the target phone:
+- Try portrait, landscape, large text, light and dark themes, and the keyboard you use every day.
+- Focus a messaging field, drag the mic and dismiss the keyboard. Reopen the keyboard and confirm the mic returns at its saved position.
+- Check that the mic stays hidden in phone, number, date and password fields.
+- Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
+- Cancel recording and transcription separately. Switch fields, move the cursor, switch apps and lock the phone during each operation.
+- Try a recording longer than 30 seconds. Check the timer and waveform.
+- Test the shortcut panel, including explicit Copy in an unsupported editor and the Samsung side-button assignment.
+- Deny and restore microphone and Accessibility access. Confirm that disabling the floating microphone leaves the optional shortcuts available.
+- Cancel and retry a download. Select a model and switch to airplane mode before dictating.
+- Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
-- Enable and select GriffBoard using its setup screen.
-- Type in messaging, browser, multiline, email, URL, password, and numeric fields.
-- Verify shift, caps lock, symbols, emoji, number row, long-press delete, spacebar keyboard picker, and editor actions.
-- Tap Shift for one uppercase letter. Tap again while uppercase is selected to lock capitals, then tap once more to return to lowercase. Check the outlined, filled, and underlined arrow states.
-- Type `teh` followed by Space and confirm `the` replaces it. Tap the Undo chip or immediately press Backspace to restore `teh`. Check that cursor moves, field changes, and keyboard closure remove Undo, and that disabling auto-correct leaves the typo unchanged.
-- Type quickly with two thumbs. Check letters around automatic Shift changes and near key edges, and try English suggestions in the toolbar.
-- Compare portrait/landscape and light/dark appearance, including gesture navigation and larger display text.
-- Grant microphone access and dictate a short sentence using Tiny or Base.
-- Dictate for more than 30 seconds. Check that the timer continues, the waveform responds to speech, and Stop begins the transcription animation.
-- Download a model, enable airplane mode, and dictate again.
-- While recording, hide the keyboard or switch to another app. Verify capture stops.
-- While transcribing, change fields. Verify no transcript appears in the new field.
-- Deny microphone access, then grant it from settings and retry.
-- Cancel a model download and retry. An incomplete file must not appear as ready.
-- Select another downloaded model, remove a model, and restart the app.
-- Measure Base, Small, and Turbo latency before selecting the largest model for daily use.
-- With Samsung Keyboard selected, enable Accessibility and test each voice shortcut separately. Confirm that disabling one leaves the others usable and the default keyboard unchanged.
-- Assign GriffBoard Voice to the Samsung side button's Open app action. Check from both an unlocked editor and the lock screen; recording must require unlocking and tapping Record.
-- Test the floating panel in portrait, landscape, light/dark appearance, and larger text. Drag the bubble, record, stop, cancel, and use Copy in an unsupported editor.
-- During standalone recording/transcription, move the cursor, switch fields or apps, and lock the phone. Verify cancellation and no insertion into another editor. Check notification permission denial and Accessibility removal, then re-enable and retry.
+## Standalone dictation results
 
-## Recorded results
+The Android 16 ARM64 emulator ran all 11 instrumentation tests with Gboard and Tiny English selected. All passed with airplane mode on and Wi-Fi off. The insertion test used the bundled speech fixture. The microphone test separately checked recording beyond 30 seconds and restart. Manual checks covered the mic and recording controls in Android Settings search, dragging the mic, and hiding it when the keyboard closes. The 20 JVM tests, debug and release lint, APK signature, and 16 KB alignment checks passed.
+
+Physical-phone accuracy and latency, Samsung button mapping, and Android 13 behavior still need device checks.
+
+## Earlier keyboard releases
+
+The results below apply to the previous keyboard builds. They do not establish coverage for the standalone app.
+
 
 - Optional voice shortcuts: twenty-six JVM tests passed. All existing device tests passed across runs, and four new API 36 ARM64 tests passed with Gboard selected. The new tests exercised the actual floating button, notification tap, Quick Settings tile, and launcher alias; they verified direct insertion and composing-text preservation, rejection of a stale editor connection, field-change cancellation, restart, and foreground notification removal. The first broad run passed 20 of 21 tests; the long microphone test timed out with emulator audio disabled and passed after enabling emulator audio. Initial shortcut UI-test failures were corrected by traversing notification nodes and restoring the notification shade between tests. Debug/release lint and signed packaging passed. Samsung hardware-button mapping, Android 13-specific behavior, unsupported app editors, and physical-device audio/latency remain device checks.
 

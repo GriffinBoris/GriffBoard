@@ -9,7 +9,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import com.griffinboris.griffboard.R
 
 object DictationShortcuts {
@@ -21,16 +20,15 @@ object DictationShortcuts {
 
     fun sync(context: Context) {
         val preferences = DictationPreferences(context)
-        val supported = Build.VERSION.SDK_INT >= 33
         for ((name, enabled) in listOf("dictation.VoiceShortcut" to preferences.button,
             "dictation.DictationTileService" to preferences.tile)) {
             context.packageManager.setComponentEnabledSetting(ComponentName(context.packageName, "${context.packageName}.$name"),
-                if (supported && enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP)
         }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("voice-shortcut", "Voice shortcut", NotificationManager.IMPORTANCE_LOW))
-        if (supported && preferences.notification &&
+        if (preferences.notification &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             val launch = PendingIntent.getActivity(context, SHORTCUT_NOTIFICATION, launchIntent(context, "notification"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -39,7 +37,7 @@ object DictationShortcuts {
                 .setContentText("Tap to open dictation without changing keyboards")
                 .setContentIntent(launch).setOngoing(true).setOnlyAlertOnce(true).build())
         } else manager.cancel(SHORTCUT_NOTIFICATION)
-        if (supported) DictationAccessibilityService.active?.refreshFloatingButton()
+        DictationAccessibilityService.active?.refreshFloatingButton()
     }
 
     fun recordingNotification(context: Context): Notification {
@@ -49,7 +47,7 @@ object DictationShortcuts {
             Intent(context, DictationAccessibilityService::class.java).setAction("close"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(context, "voice-recording").setSmallIcon(R.drawable.ic_microphone)
-            .setContentTitle("GriffBoard dictation is open").setContentText("Use the floating panel to record. Tap here to close.")
+            .setContentTitle("GriffBoard dictation is open").setContentText("Tap to close and cancel dictation.")
             .setContentIntent(close).setOngoing(true).setOnlyAlertOnce(true).build()
     }
 }

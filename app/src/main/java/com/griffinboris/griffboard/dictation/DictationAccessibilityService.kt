@@ -2,7 +2,6 @@ package com.griffinboris.griffboard.dictation
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
-import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -11,67 +10,82 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
-import android.widget.ImageButton
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import com.griffinboris.griffboard.R
-import com.griffinboris.griffboard.keyboard.EditorActions
 import com.griffinboris.griffboard.models.ModelStore
-import com.griffinboris.griffboard.settings.KeyboardPreferences
 import com.griffinboris.griffboard.settings.SettingsActivity
 import com.griffinboris.griffboard.settings.dp
 import com.griffinboris.griffboard.voice.AudioCapture
 import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceSession
+import com.griffinboris.griffboard.voice.VoiceRecorder
 import com.griffinboris.griffboard.voice.WhisperTranscriber
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlin.math.abs
 import java.lang.ref.WeakReference
 
-@RequiresApi(33)
 class DictationAccessibilityService : AccessibilityService() {
     private val scope = MainScope()
     private val session = VoiceSession()
     private var token = 0L
     private var target: InputMethod.AccessibilityInputConnection? = null
     private var sessionPackage: String? = null
+    private var sessionStartTime = 0L
     private var lastPackage: String? = null
     private var resultText: String? = null
     private var panel: DictationPanel? = null
-    private var bubble: ImageButton? = null
+    private var bubble: FloatingMicrophone? = null
     private var foreground = false
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
     private val idleClose: Runnable = Runnable { if (voice.state == VoiceController.State.IDLE) closePanel() }
+    private val models by lazy { ModelStore(this) }
+    private val preferences by lazy { DictationPreferences(this) }
+    @androidx.annotation.VisibleForTesting
+    internal var recorderFactory: () -> VoiceRecorder = ::AudioCapture
     private val voice: VoiceController by lazy {
-        VoiceController(scope, ::AudioCapture, WhisperTranscriber(), { state ->
-            panel?.state(state)
-            if (state == VoiceController.State.IDLE) {
-                if (panel == null) stopRecordingService() else main.postDelayed(idleClose, 120_000)
-            }
-        }, { text ->
-            if (session.accepts(token) && panel != null) {
-                val connection = target
-                connection?.commitText(text, 1, null)
-                resultText = text
-                panel?.result(text, connection != null)
-            }
-        }, { error -> panel?.error(error) }, { progress -> panel?.progress(progress) })
+        VoiceController(scope, { recorderFactory() }, WhisperTranscriber(), ::stateChanged, ::insert,
+            ::showError, { progress ->
+                panel?.progress(progress)
+                bubble?.progress(progress)
+            })
     }
+
+    private fun stateChanged(state: VoiceController.State) {
+        panel?.state(state)
+        bubble?.state(state)
+        if (state != VoiceController.State.IDLE) return
+        target = null
+        session.invalidate()
+        if (panel == null) stopRecordingService() else main.postDelayed(idleClose, 120_000)
+    }
+
+    private fun insert(text: String) {
+        if (!session.accepts(token) || locked()) return
+        val connection = target
+        connection?.commitText(text, 1, null)
+        panel?.let {
+            resultText = text
+            it.result(text, connection != null)
+        }
+    }
+
+    private fun showError(message: String) {
+        panel?.error(message) ?: Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) { closePanel(); removeBubble(); return }
@@ -93,8 +107,14 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     override fun onCreateInputMethod() = object : InputMethod(this) {
-        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) { editorChanged() }
-        override fun onFinishInput() { editorChanged() }
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            editorChanged()
+            refreshFloatingButton()
+        }
+        override fun onFinishInput() {
+            editorChanged()
+            removeBubble()
+        }
         override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int,
             newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
             if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) editorChanged()
@@ -112,21 +132,62 @@ class DictationAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val packageName = event.packageName?.toString() ?: return
-        if (packageName == this.packageName) return
+        if (event.eventTime < sessionStartTime || packageName == this.packageName) return
+        // IMEs announce their own window as the keyboard opens. The editor still belongs to the host app.
+        val ime = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        if (ime?.substringBefore('/') == packageName) return
         lastPackage = packageName
-        if (voice.state != VoiceController.State.IDLE && sessionPackage != packageName) editorChanged()
+        if ((target != null || voice.state != VoiceController.State.IDLE) && sessionPackage != packageName) editorChanged()
+    }
+
+    fun refreshFloatingButton() {
+        val editor = inputMethod?.currentInputEditorInfo
+        val eligible = active === this && preferences.floating && panel == null && !locked() &&
+            editor != null && DictationField.acceptsBubble(editor.inputType) &&
+            inputMethod?.currentInputConnection != null && models.selected() != null &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!eligible) {
+            removeBubble()
+            return
+        }
+        if (bubble != null) return
+        val position = layout(dp(56), dp(56))
+        val view = FloatingMicrophone(this, windows, position, ::startFromBubble, {
+            if (voice.state == VoiceController.State.RECORDING) voice.stopRecording()
+        }, ::editorChanged)
+        bubble = view
+        windows.addView(view, position)
+    }
+
+    private fun startFromBubble() {
+        if (voice.state != VoiceController.State.IDLE || locked()) return
+        val method = inputMethod ?: return
+        val editor = method.currentInputEditorInfo ?: return
+        if (!DictationField.acceptsBubble(editor.inputType)) return
+        // Bind the tap to this editor before handing off to the visible foreground-service launcher.
+        target = method.currentInputConnection ?: return
+        sessionPackage = editor.packageName
+        token = session.begin()
+        sessionStartTime = android.os.SystemClock.uptimeMillis()
+        startActivity(DictationShortcuts.launchIntent(this, "floating").putExtra("session", token))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "close") { closePanel(); return START_NOT_STICKY }
-        if (intent?.action != "open") { stopSelf(); return START_NOT_STICKY }
+        if (intent == null) return START_NOT_STICKY
         val ready = intent.getParcelableExtra("ready", ResultReceiver::class.java)
         try {
             startForeground(DictationShortcuts.RECORDING_NOTIFICATION, DictationShortcuts.recordingNotification(this),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             foreground = true
-            if (active === this && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) showPanel()
-            else stopRecordingService()
+            when {
+                active !== this || locked() -> closePanel()
+                voice.state != VoiceController.State.IDLE || panel != null -> Unit
+                intent.action == "open" -> showPanel()
+                intent.action == "dictate" && bubble?.keyboardVisible == true && preferences.floating &&
+                    session.accepts(intent.getLongExtra("session", -1L)) && target != null -> startRecording()
+                else -> stopRecordingService()
+            }
         } catch (_: SecurityException) {
             Toast.makeText(this, "Allow microphone access in GriffBoard settings.", Toast.LENGTH_LONG).show()
             stopRecordingService()
@@ -151,7 +212,7 @@ class DictationAccessibilityService : AccessibilityService() {
             startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
         panel = view
-        ModelStore(this).selected()?.let { view.ready(it.label) }
+        models.selected()?.let { view.ready(it.label) }
         windows.addView(view, layout(minOf(resources.displayMetrics.widthPixels - dp(32), dp(400)), -2).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(90)
@@ -168,17 +229,25 @@ class DictationAccessibilityService : AccessibilityService() {
         }
         if (resultText != null) { closePanel(); return }
         val editor = inputMethod?.currentInputEditorInfo
-        if (editor != null && EditorActions.isPassword(editor.inputType)) {
+        if (editor != null && DictationField.isPassword(editor.inputType)) {
             panel?.error("Voice input is off in password fields."); return
         }
-        val models = ModelStore(this)
-        val model = models.selected()
-        if (model == null) { panel?.error("Choose a downloaded voice model in Settings first."); return }
-        main.removeCallbacks(idleClose)
         token = session.begin()
+        sessionStartTime = android.os.SystemClock.uptimeMillis()
         target = inputMethod?.currentInputConnection
         sessionPackage = editor?.packageName ?: lastPackage
-        voice.start(models.file(model).absolutePath, if (model.englishOnly) "en" else KeyboardPreferences(this).language)
+        startRecording()
+    }
+
+    private fun startRecording() {
+        val model = models.selected()
+        if (model == null) {
+            showError("Choose a downloaded voice model in Settings first.")
+            if (panel == null) stopRecordingService()
+            return
+        }
+        main.removeCallbacks(idleClose)
+        voice.start(models.file(model).absolutePath, if (model.englishOnly) "en" else preferences.language)
     }
 
     private fun layout(width: Int, height: Int) = WindowManager.LayoutParams(width, height,
@@ -186,54 +255,13 @@ class DictationAccessibilityService : AccessibilityService() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
         PixelFormat.TRANSLUCENT)
 
-    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded") // Drag coordinates use physical screen pixels.
-    fun refreshFloatingButton() {
-        val show = active === this && DictationPreferences(this).floating && panel == null &&
-            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (!show) { removeBubble(); return }
-        if (bubble != null) return
-        val button = ImageButton(this).apply {
-            contentDescription = "Open GriffBoard Voice. Drag to move."
-            setImageResource(R.drawable.ic_microphone)
-            imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF356AE6.toInt()) }
-            setOnClickListener { startActivity(DictationShortcuts.launchIntent(this@DictationAccessibilityService, "floating")) }
+    private fun removeBubble() {
+        bubble?.let {
+            editorChanged()
+            windows.removeView(it)
+            bubble = null
         }
-        val position = layout(dp(52), dp(52)).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            x = resources.displayMetrics.widthPixels - dp(68)
-            y = resources.displayMetrics.heightPixels / 3
-        }
-        var startX = 0f
-        var startY = 0f
-        var originX = 0
-        var originY = 0
-        var moved = false
-        val slop = ViewConfiguration.get(this).scaledTouchSlop
-        button.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX; startY = event.rawY
-                    originX = position.x; originY = position.y; moved = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (abs(event.rawX - startX) > slop || abs(event.rawY - startY) > slop) moved = true
-                    if (moved) {
-                        position.x = (originX + event.rawX - startX).toInt().coerceIn(0, resources.displayMetrics.widthPixels - dp(52))
-                        position.y = (originY + event.rawY - startY).toInt().coerceIn(0, resources.displayMetrics.heightPixels - dp(100))
-                        windows.updateViewLayout(view, position)
-                    }
-                }
-                MotionEvent.ACTION_UP -> if (!moved) view.performClick()
-            }
-            true
-        }
-        bubble = button
-        windows.addView(button, position)
     }
-
-    private fun removeBubble() { bubble?.let(windows::removeView); bubble = null }
     private fun closePanel() {
         main.removeCallbacks(idleClose)
         session.invalidate()

@@ -1,53 +1,37 @@
 # GriffBoard
 
-A sideloadable Android keyboard with Samsung-inspired keys and local Whisper voice typing.
-Built with Kotlin, native Android views, Material components, and whisper.cpp.
+GriffBoard is an offline dictation app for Android 13 and later on ARM64 and x86_64. Keep your usual keyboard. A movable microphone appears above it when you focus a supported text field.
 
-## What works
+## Set up dictation
 
-- English QWERTY, optional number row, two symbol pages, a small emoji panel, repeat delete, and numeric fields.
-- Shift and Delete use vector icons. Tap Shift for one uppercase letter, tap it again while selected for caps lock, and tap once more for lowercase.
-- Editor actions such as Send, Search, Next, and Done. Hold the spacebar to switch keyboards.
-- System light/dark appearance and optional key vibration.
-- Tap the microphone to replace the keys with a timer and live microphone waveform. Tap the waveform to stop and transcribe. The captured waveform pulses during transcription; tap again to cancel. There is no fixed recording limit. Longer recordings use more memory.
-- English suggestions appear in the toolbar: word completion, simple spelling corrections, and common next-word choices. Tap a suggestion to insert it. Suggestions run offline, do not learn or store typed text, and are disabled in passwords, email addresses, URLs, numeric fields, and editors that request no suggestions.
-- Auto-correct previews common English typo fixes and strong dictionary spelling matches before applying them. Tap X to keep your spelling; otherwise Space, punctuation, or Enter accepts the correction. You can also tap the preview to accept it. After acceptance, tap Undo or immediately press Backspace to restore the original word. You can turn auto-correct off in Keyboard preferences.
-- Sentence-ending punctuation capitalizes the next letter. Shift updates key labels without rebuilding touch targets, so overlapping taps remain active.
-- Six downloadable, selectable models: Tiny English, Base English, Base multilingual, Small, Medium, and Large v3 Turbo.
-- Download progress, cancellation, removal, size checks, and SHA-256 verification before models become usable.
-- On-device inference, no account, no telemetry, no cloud transcription, and no saved audio or typing history.
-- Optional voice shortcuts on Android 13+: a floating microphone, Quick Settings tile, notification shortcut, and app shortcut for a configurable side button. Keep your current keyboard selected.
+If you used the old GriffBoard keyboard, select another keyboard before upgrading. This version removes the custom keyboard. Compatible updates preserve downloaded models and your voice language. The new one-tap microphone starts off, even if you used the old floating shortcut.
 
-This version does not include swipe typing, personalized predictions, continuous streaming dictation, or arbitrary model imports. English suggestions use a bundled frequency dictionary and a small set of common next-word choices. Automatic correction combines common-typo rules with single-edit matches for unknown words when one spelling clearly outranks the alternatives. Ambiguous suggestions remain manual choices. The keyboard layout is English; multilingual models can transcribe other languages.
+1. Install the APK and open GriffBoard.
+2. Tap **Choose voice model**.
+3. Download **Base · English** for everyday English or **Base · Multilingual** for automatic language detection.
+4. Tap **Use model**.
+5. Allow microphone access.
+6. Tap **Set up Accessibility**.
+7. In Android Accessibility settings, open **Installed apps** or **Downloaded apps** and enable **GriffBoard Voice**.
+8. Return to GriffBoard and turn on **Floating microphone**.
 
-## Install
+The Accessibility service connects to the active editor without retrieving screen contents. No keyboard switch or separate overlay permission is required.
 
-Requires Android 10 or newer on ARM64 or x86_64. Current Galaxy phones use ARM64.
+## Dictate
 
-1. Build with `task local:build`, or obtain an APK from a configured GitHub release.
-2. Transfer `app/build/outputs/apk/debug/app-debug.apk` to the phone and open it. Allow installation from that source when Android asks.
-3. Open GriffBoard and use **Enable GriffBoard**, **Choose keyboard**, and **Allow microphone**.
-4. Download **Base · English** or **Base · Multilingual**, then select **Use model**.
-5. Tap the test field or open another app. Tap the keyboard microphone, speak, and tap stop.
+1. Tap the test field in GriffBoard or a text field in another app.
+2. Tap the floating microphone and speak.
+3. Tap **✓** to finish. Whisper transcribes the recording locally and inserts the result in the original field.
 
-Android displays its standard third-party keyboard warning during setup. The app's internet permission is used for requested model downloads. Dictation works offline after downloading a model.
+Tap **×** to cancel, including during transcription. Drag the microphone to reposition it. The timer and waveform show recording progress. The waveform pulses during transcription. There is no fixed recording limit. Longer recordings use more memory.
 
-Closing GriffBoard's keyboard, switching editors, or opening settings cancels keyboard voice typing. Voice typing is disabled in password fields. A late transcript cannot be inserted into a different editor session.
+The mic stays hidden in password, number, date and phone fields, and when the on-screen keyboard closes. Switching fields or apps, moving the cursor, locking the phone or dismissing the keyboard cancels floating dictation. Custom editors may not expose an Android text connection.
 
-## Voice with Samsung Keyboard or another keyboard
+## More shortcuts
 
-On Android 13 or newer, open **GriffBoard → Voice shortcuts**. Download and select a model in the main settings first. Enable **GriffBoard Voice** through the Accessibility setup button. The optional service provides the floating panel and access to the active editor; it does not retrieve screen contents.
+Use **More shortcuts** to enable a Quick Settings tile, a notification or the **GriffBoard Voice** launcher shortcut. These optional shortcuts open a panel with **Record**, **Stop** and an explicit **Copy** action for apps that do not support insertion. Android shows foreground-service status while the panel is open. Closing the panel discards the transcript. Idle panels close after two minutes.
 
-Each shortcut starts off and has its own switch:
-
-- **Floating microphone:** drag to position it, then tap to open the panel.
-- **Quick Settings tile:** enable it, then tap **Add Quick Settings tile**.
-- **Notification shortcut:** allow notifications to keep a launch shortcut in the notification shade.
-- **Side-button / app shortcut:** exposes **GriffBoard Voice** as a launchable app. On supported Samsung phones, choose it under **Settings → Advanced features → Side button → Double press → Open app**. Button options vary by phone; GriffBoard does not intercept hardware keys.
-
-Focus a text field, open any enabled shortcut, and tap **Record**. Tap **Stop** to transcribe with your selected local model. The panel shows a live waveform and elapsed time, then pulses during transcription. It sends text to the original editor. **Copy** is available if an app does not accept direct insertion; copying is never automatic. Changing fields, moving the cursor, changing apps, locking the screen, or closing the panel cancels active dictation. An idle panel closes after two minutes.
-
-The notification shortcut is optional. Android's foreground-service status is separate and remains required while the dictation panel is open. Enabling a shortcut alone does not record audio. Android 10–12 can continue using voice typing inside GriffBoard's keyboard.
+On supported Samsung phones, choose **Settings → Advanced features → Side button → Double press → Open app → GriffBoard Voice** after enabling the side-button shortcut. Android controls button availability.
 
 ## Develop
 
@@ -77,6 +61,7 @@ The first native build downloads the pinned whisper.cpp source archive. Models d
 | Tiny English Q5 | 32 MB | Short notes and initial testing |
 | Base English Q5 | 59 MB | Everyday English dictation |
 | Base multilingual Q5 | 59 MB | Compact multilingual option |
+| Small English Q5 | 190 MB | Larger English-only model |
 | Small multilingual Q5 | 190 MB | Higher accuracy, more processing |
 | Medium multilingual Q5 | 539 MB | Higher memory use and latency |
 | Large v3 Turbo Q5 | 574 MB | Higher memory use; evaluate on your phone |
@@ -85,7 +70,13 @@ Download size is not runtime memory use. Begin with Base and compare accuracy an
 
 Downloads use WorkManager and survive activity recreation. Interrupted or cancelled downloads restart from the beginning. Android can stop long-running background work, so use a reliable connection for larger models.
 
-Model revisions, sizes, and checksums for Small, Medium, and Turbo follow [OpenTranscribe's catalog](https://github.com/GriffinBoris/OpenTranscribe/blob/main/apps/desktop/src-tauri/src/local_models/catalog.rs). Tiny and Base use the same pinned upstream Hugging Face repository. OpenTranscribe's S1 GGUF cleanup model is a separate text model and is not compatible with this speech runtime.
+Model revisions, sizes, and checksums for Small multilingual, Medium, and Turbo follow [OpenTranscribe's catalog](https://github.com/GriffinBoris/OpenTranscribe/blob/main/apps/desktop/src-tauri/src/local_models/catalog.rs). Tiny, Base and Small English use the same pinned upstream Hugging Face repository. OpenTranscribe's S1 GGUF cleanup model is a separate text model and is not compatible with this speech runtime.
+
+## Model selection
+
+The current runtime loads [whisper.cpp GGML models](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md). The catalog includes [Large v3 Turbo](https://huggingface.co/openai/whisper-large-v3-turbo), and [Small English Q5](https://huggingface.co/ggerganov/whisper.cpp/blob/87cd18b47b941d2f65d09981dad23bb7d0481c77/ggml-small.en-q5_1.bin) provides an English-only step up in size from Base. The app transcribes after you finish speaking. It does not translate, stream partial text or run a separate rewriting model.
+
+[Moonshine Streaming](https://github.com/moonshine-ai/moonshine/blob/main/docs/models/available-models.md) is worth evaluating for live partial results. [NVIDIA Parakeet TDT v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) covers 25 European languages. Each needs a different inference implementation and phone benchmarks. Neither is in the download catalog.
 
 ## Repository notes
 

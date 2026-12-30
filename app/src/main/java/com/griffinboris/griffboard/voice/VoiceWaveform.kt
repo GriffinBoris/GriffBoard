@@ -1,4 +1,4 @@
-package com.griffinboris.griffboard.keyboard
+package com.griffinboris.griffboard.voice
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 
-@SuppressLint("ViewConstructor") // Created by KeyboardView, never inflated from XML.
+@SuppressLint("ViewConstructor") // Created by the dictation overlay, never inflated from XML.
 class VoiceWaveform(context: Context, color: Int) : View(context) {
     private val samples = FloatArray(512)
     private val barPeaks = FloatArray(512)

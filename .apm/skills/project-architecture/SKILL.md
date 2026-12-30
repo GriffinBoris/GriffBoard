@@ -1,19 +1,18 @@
 ---
 name: project-architecture
-description: Apply GriffBoard architecture when working on the Android keyboard, settings, local Whisper runtime, model downloads, build tooling, or device verification.
+description: Apply GriffBoard architecture when working on the Android dictation app, settings, local Whisper runtime, model downloads, build tooling, or device verification.
 ---
 
 # GriffBoard Architecture
 
 ## Scope
 
-GriffBoard is a single-module Kotlin Android keyboard with local Whisper dictation. Keep ordinary Android APIs and small feature classes; do not add dependency injection frameworks or a backend.
+GriffBoard is a single-module Kotlin Android dictation app with local Whisper inference. Keep ordinary Android APIs and small feature classes; do not add dependency injection frameworks or a backend.
 
 ## Repository Map
 
-- `app/src/main/java/com/griffinboris/griffboard/keyboard/`: input-method service, key layout, and editor behavior.
 - `app/src/main/java/com/griffinboris/griffboard/voice/`: microphone ownership and JNI inference.
-- `app/src/main/java/com/griffinboris/griffboard/dictation/`: Android 13+ optional voice shortcuts, accessibility editor connection, and floating dictation panel.
+- `app/src/main/java/com/griffinboris/griffboard/dictation/`: Android 13+ field microphone and optional shortcuts, accessibility editor connection, and floating dictation panel.
 - `app/src/main/java/com/griffinboris/griffboard/models/`: pinned model catalog and atomic verified downloads.
 - `app/src/main/java/com/griffinboris/griffboard/settings/`: launcher, onboarding, and model management.
 - `app/src/main/cpp/`: small JNI adapter and pinned upstream whisper.cpp build.
@@ -22,17 +21,14 @@ GriffBoard is a single-module Kotlin Android keyboard with local Whisper dictati
 
 ## Local Conventions
 
-- Use native Android views for the IME and Material components for settings. Share theme values; support light/dark system appearance.
-- Keep the input-method service responsible for Android lifecycle and text insertion, with recording and inference off the main thread.
+- Use Material components for settings and native views for the overlay. Support light and dark system appearance.
+- Keep recording and inference off the main thread. Android owns the selected keyboard. Do not register a custom keyboard.
 - Native inference is serialized. Cancellation must reach whisper.cpp, and native contexts must be freed after use.
-- Standalone dictation uses an explicitly enabled Accessibility input method without screen-content retrieval. All shortcut preferences default off. Keep overlays non-focusable and start microphone foreground status through a visible activity. Capture the editor connection when Record is tapped; field, cursor, app, and lock changes invalidate the session. Copy is explicit. Closing the panel clears transcripts and stops foreground status after microphone cleanup. Reuse the keyboard's model store, voice controller, and waveform.
+- Standalone dictation uses an explicitly enabled Accessibility input method without screen-content retrieval. All shortcut preferences default off. Keep overlays non-focusable and start microphone foreground status through a visible activity. Capture the editor connection on the mic or Record tap, before any activity handoff; field, cursor, app, and lock changes invalidate the session. Copy is explicit. Closing the panel clears transcripts and stops foreground status after microphone cleanup. Share the model store, voice controller, and waveform between both paths.
 - Recording has no fixed duration cutoff. Keep PCM in memory and report captured duration and signed min/max sample buckets on the controller's coroutine context. Preserve the recorded waveform during transcription; pulse its height and opacity to indicate activity. Stop animations when the view detaches.
-- Change letter case in place instead of rebuilding key views: rebuilding can cancel overlapping finger touches. Keep visual key gutters inside the touch targets.
-- English suggestions use the bundled, attributed dictionary offline. Do not persist editor text. Debounce lookup off the main thread, invalidate stale results on edits/session changes, and exclude passwords, structured fields, and editors that disable suggestions.
-- Auto-correct previews common-typo rules and strong dictionary spelling matches, then accepts them at Space, punctuation, or Enter unless dismissed. Dictionary correction applies only to unknown words with one edit and a clear frequency lead over alternatives; ambiguous suggestions remain manual choices. Resolve corrections independently of the preview debounce so fast typing still works. Dismissal belongs only to that word occurrence and editor context. Keep undo in the current input session, validate the absolute cursor and surrounding text before replacement, and clear it on new edits, field changes, or keyboard closure.
 - Models use whisper.cpp GGML `.bin` format. GGUF cleanup models from OpenTranscribe are a separate runtime and must not appear as speech models.
 - Download catalog URLs use immutable Hugging Face revisions and SHA-256 digests. Publish a model only after size and digest checks. Partial downloads must never be selectable.
-- Support Android 10+ and package ARM64 for phones plus x86_64 for testing. Keep upstream C++ pinned and unmodified; pin NDK and CMake in Gradle.
+- Support Android 13+ and package ARM64 for phones plus x86_64 for testing. Keep upstream C++ pinned and unmodified; pin NDK and CMake in Gradle.
 - A build proves packaging, not microphone quality or Galaxy latency. Record physical-device checks separately from automated results.
 
 ## Completion Checklist
@@ -43,9 +39,9 @@ GriffBoard is a single-module Kotlin Android keyboard with local Whisper dictati
 
 ## Verified Android Behaviors
 
-- Disable baseline alignment on horizontal key rows. Mixed label sizes otherwise shift key backgrounds vertically to align the text baselines.
+- Keep the mic window attached while an eligible editor has focus. When the keyboard hides, make the overlay transparent and non-touchable. An invisible root missed keyboard inset updates on the API 36 emulator.
+- Ignore delayed window events from before the tap and events from the current keyboard. Gboard can announce its window during foreground startup while the original editor still has focus.
+
 - Apply system/IME insets to the settings root container so the ScrollView's viewport shrinks around the focused test field. Padding only the ScrollView can leave the editor behind the keyboard.
-- Reserve a bottom navigation area in the IME. Android's IME navigation controls can overlay the input view even when reported navigation insets are consumed.
-- Set the IME window's light-navigation appearance to match the keyboard theme; otherwise Android can draw white dismiss and keyboard-switch icons on a light keyboard.
 - Keep native code optimized in debug builds; otherwise a sideloaded debug APK gives misleading Whisper latency.
 - Release versions live in `version.properties`. Releases require a persistent signing identity from environment secrets and must never fall back to an ephemeral debug signature.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -22,7 +22,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".settings.DictationSettingsActivity" android:exported="true" />
+        <activity android:name=".settings.ModelsActivity" android:exported="false" />
+        <activity android:name=".settings.DictationSettingsActivity" android:exported="false" />
         <activity android:name=".dictation.VoiceLaunchActivity" android:exported="false"
             android:theme="@style/Theme.GriffBoard.VoiceLaunch" android:excludeFromRecents="true"
             android:taskAffinity="com.griffinboris.griffboard.voice" />
@@ -39,18 +40,10 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
         <service android:name=".dictation.DictationAccessibilityService" android:exported="true"
-            tools:targetApi="33"
-            android:enabled="@bool/supports_standalone_dictation" android:label="@string/voice_name"
+            android:label="@string/voice_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:foregroundServiceType="microphone">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/dictation_accessibility" />
-        </service>
-        <service android:name=".keyboard.GriffBoardService"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_INPUT_METHOD"
-            android:exported="true">
-            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
-            <meta-data android:name="android.view.im" android:resource="@xml/input_method" />
         </service>
     </application>
 </manifest>

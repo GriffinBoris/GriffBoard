@@ -16,7 +16,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.griffinboris.griffboard.dictation.DictationAccessibilityService
 import com.griffinboris.griffboard.dictation.DictationPreferences
@@ -30,7 +29,6 @@ import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
-@SdkSuppress(minSdkVersion = 33)
 class DictationInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -61,7 +59,7 @@ class DictationInstrumentedTest {
             shell("pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")
             preferences.notification = true
             DictationShortcuts.sync(context)
-            assertTrue(context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == 202 })
+            await { context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == 202 } }
             preferences.notification = false
             DictationShortcuts.sync(context)
             await { context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == 202 } }
@@ -147,7 +145,106 @@ class DictationInstrumentedTest {
         } finally { preferences.button = original }
     }
 
-    @Test fun allFourShortcutsOpenTheSamePanel() = withService {
+    @Test fun doneTranscribesFixtureIntoOriginalFieldAndReturnsToMic() = withService {
+        org.junit.Assume.assumeTrue(ModelStore(context).selected()?.id == "tiny.en-q5_1")
+        shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}")
+        val preferences = DictationPreferences(context)
+        val original = preferences.floating
+        val service = DictationAccessibilityService.active!!
+        val recorder = service.recorderFactory
+        try {
+            preferences.floating = true
+            instrumentation.runOnMainSync { service.recorderFactory = ::SpeechFixture }
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                lateinit var field: EditText
+                scenario.onActivity { activity ->
+                    field = EditText(activity)
+                    activity.setContentView(field)
+                    field.requestFocus()
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+                }
+                val mic = "Start dictation. Drag to move."
+                await { node(mic) != null }
+                click(mic)
+                await { node("Done. Insert dictation") != null }
+                click("Done. Insert dictation")
+                await { node("Transcribing…") != null }
+                await(60_000) { node(mic) != null }
+                scenario.onActivity {
+                    val text = field.text.toString().lowercase()
+                    assertTrue("Expected the speech fixture in the editor", text.contains("ask not") && text.contains("country"))
+                }
+                await { context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == 201 } }
+            }
+        } finally {
+            preferences.floating = original
+            instrumentation.runOnMainSync {
+                service.recorderFactory = recorder
+                DictationShortcuts.sync(context)
+            }
+        }
+    }
+
+    @Test fun fieldMicFollowsKeyboardStartsInOneTapAndCancelsOnChange() = withService {
+        assumeNotNull(ModelStore(context).selected())
+        shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}")
+        val preferences = DictationPreferences(context)
+        val original = preferences.floating
+        val microphone = "Start dictation. Drag to move."
+        val done = "Done. Insert dictation"
+        try {
+            preferences.floating = true
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                lateinit var first: EditText
+                lateinit var second: EditText
+                lateinit var password: EditText
+                scenario.onActivity { activity ->
+                    first = EditText(activity).apply { id = 1101 }
+                    second = EditText(activity).apply { id = 1102 }
+                    password = EditText(activity).apply {
+                        id = 1103
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    }
+                    activity.setContentView(LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(first)
+                        addView(second)
+                        addView(password)
+                    })
+                    first.requestFocus()
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(first, 0)
+                }
+                await { node(microphone) != null }
+                saveScreenshot("field-mic.png")
+                click(microphone)
+                await { node(done) != null }
+                await { node("0:01") != null }
+                saveScreenshot("field-recording.png")
+                click("Cancel dictation")
+                await { node(microphone) != null }
+                click(microphone)
+                await { node(done) != null }
+                scenario.onActivity { second.requestFocus() }
+                await { node(microphone) != null && node(done) == null }
+                await { context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == 201 } }
+                scenario.onActivity { password.requestFocus() }
+                await { node(microphone) == null }
+                scenario.onActivity { first.requestFocus() }
+                await { node(microphone) != null }
+                scenario.onActivity { it.window.insetsController!!.hide(android.view.WindowInsets.Type.ime()) }
+                await { node(microphone) == null }
+                scenario.onActivity {
+                    assertTrue(first.text.isEmpty())
+                    assertTrue(second.text.isEmpty())
+                }
+            }
+        } finally {
+            preferences.floating = original
+            instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
+        }
+    }
+
+    @Test fun manualShortcutsOpenTheSamePanel() = withService {
         shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}")
         shell("pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}")
         val preferences = DictationPreferences(context)
@@ -155,29 +252,21 @@ class DictationInstrumentedTest {
         val previousTiles = shell("settings get secure sysui_qs_tiles").trim()
         try {
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
-                preferences.floating = true
                 preferences.notification = true
                 preferences.button = true
                 preferences.tile = true
                 instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
-                val microphone = "Open GriffBoard Voice. Drag to move."
-                await { node(microphone) != null }
-                click(microphone)
-                await { node("Record") != null }
-                click("Close")
-                await { node(microphone) != null }
-                preferences.floating = false
-                instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
-                await { node(microphone) == null }
                 shell("cmd statusbar expand-notifications")
                 val notification = "Tap to open dictation without changing keyboards"
                 await { node(notification) != null }
                 click(notification)
                 await { node("Record") != null }
                 click("Close")
+                await { node("Record") == null }
                 val tile = "${context.packageName}/.dictation.DictationTileService"
                 shell("cmd statusbar add-tile $tile")
                 shell("cmd statusbar expand-settings")
+                await { node("GriffBoard Voice") != null }
                 shell("cmd statusbar click-tile $tile")
                 await { node("Record") != null }
                 click("Close")
@@ -239,8 +328,8 @@ class DictationInstrumentedTest {
         File(context.cacheDir, name).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
     }
-    private fun await(condition: () -> Boolean) {
-        val until = SystemClock.uptimeMillis() + 10_000
+    private fun await(timeout: Long = 10_000, condition: () -> Boolean) {
+        val until = SystemClock.uptimeMillis() + timeout
         while (!condition() && SystemClock.uptimeMillis() < until) SystemClock.sleep(50)
         assertTrue("Condition did not become true before timeout", condition())
     }

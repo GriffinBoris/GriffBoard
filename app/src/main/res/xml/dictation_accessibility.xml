@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/dictation_accessibility_description"
-    android:settingsActivity="com.griffinboris.griffboard.settings.DictationSettingsActivity"
+    android:settingsActivity="com.griffinboris.griffboard.settings.SettingsActivity"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagInputMethodEditor"

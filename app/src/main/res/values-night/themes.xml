@@ -1,6 +1,11 @@
 <resources>
     <style name="Theme.GriffBoard" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#A9C4FF</item>
+        <item name="colorPrimaryContainer">#1C335B</item>
+        <item name="colorOnSurface">#F3F6FF</item>
+        <item name="colorSurface">#101624</item>
+        <item name="colorOutlineVariant">#36435D</item>
+        <item name="android:colorBackground">#101624</item>
         <item name="colorOnPrimary">#102E67</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
