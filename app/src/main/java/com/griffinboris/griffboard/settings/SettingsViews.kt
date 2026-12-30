@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import com.griffinboris.griffboard.dictation.FloatingMicrophone
 
 fun Context.dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -28,7 +29,8 @@ class SettingsViews(private val context: Context) {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             view.post {
                 view.findFocus()?.takeIf { it is android.widget.EditText }?.let { focused ->
-                    focused.requestRectangleOnScreen(Rect(0, 0, focused.width, focused.height + context.dp(84)), true)
+                    val clearance = context.dp(FloatingMicrophone.SIZE_DP + FloatingMicrophone.KEYBOARD_GAP_DP + 12)
+                    focused.requestRectangleOnScreen(Rect(0, 0, focused.width, focused.height + clearance), true)
                 }
             }
             insets

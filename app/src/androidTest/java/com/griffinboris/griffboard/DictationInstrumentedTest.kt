@@ -6,8 +6,10 @@ import android.app.UiAutomation
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -23,6 +25,7 @@ import com.griffinboris.griffboard.dictation.DictationPreferences
 import com.griffinboris.griffboard.dictation.DictationShortcuts
 import com.griffinboris.griffboard.models.ModelStore
 import com.griffinboris.griffboard.settings.SettingsActivity
+import com.griffinboris.griffboard.settings.dp
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
@@ -195,7 +198,11 @@ class DictationInstrumentedTest {
         val original = preferences.floating
         val microphone = "Start dictation. Drag to move."
         val done = "Done. Insert dictation"
+        val position = context.getSharedPreferences("bubblePosition", 0)
+        val savedBottom = position.all["bottom"] as Int?
         try {
+            // Earlier releases allowed a drag all the way down to the keyboard edge.
+            position.edit().putInt("bottom", 0).commit()
             preferences.floating = true
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
                 lateinit var first: EditText
@@ -217,12 +224,24 @@ class DictationInstrumentedTest {
                     first.requestFocus()
                     activity.getSystemService(InputMethodManager::class.java).showSoftInput(first, 0)
                 }
-                await { node(microphone) != null }
+                fun clearsToolbar(control: String): Boolean {
+                    val bounds = Rect()
+                    node(control)?.getBoundsInScreen(bounds) ?: return false
+                    var toolbarTop = 0
+                    scenario.onActivity {
+                        val metrics = it.windowManager.currentWindowMetrics
+                        val ime = metrics.windowInsets.getInsets(WindowInsets.Type.ime())
+                        if (ime.bottom > 0) toolbarTop = metrics.bounds.bottom - ime.bottom - it.dp(48)
+                    }
+                    return !bounds.isEmpty && bounds.bottom < toolbarTop
+                }
+                await { clearsToolbar(microphone) }
                 saveScreenshot("field-mic.png")
                 click(microphone)
                 await { node(done) != null }
                 announceWindow("com.android.systemui", fullScreen = false)
                 await { node("0:01") != null }
+                assertTrue("Recording bar overlaps toolbar", clearsToolbar(done))
                 saveScreenshot("field-recording.png")
                 click("Cancel dictation")
                 await { node(microphone) != null }
@@ -237,7 +256,7 @@ class DictationInstrumentedTest {
                 click(microphone)
                 await { node(done) != null }
                 scenario.onActivity { second.requestFocus() }
-                await { node(microphone) != null && node(done) == null }
+                await { clearsToolbar(microphone) && node(done) == null }
                 await { context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == 201 } }
                 scenario.onActivity { password.requestFocus() }
                 await { node(microphone) == null }
@@ -251,6 +270,8 @@ class DictationInstrumentedTest {
                 }
             }
         } finally {
+            if (savedBottom == null) position.edit().remove("bottom").commit()
+            else position.edit().putInt("bottom", savedBottom).commit()
             preferences.floating = original
             instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
         }

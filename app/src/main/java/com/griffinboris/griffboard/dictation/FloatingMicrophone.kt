@@ -32,7 +32,8 @@ class FloatingMicrophone(
     cancel: () -> Unit,
     keyboardHidden: () -> Unit,
 ) : FrameLayout(context) {
-    private val size = context.dp(56)
+    private val size = context.dp(SIZE_DP)
+    private val keyboardGap = context.dp(KEYBOARD_GAP_DP)
     private val mic = button(R.drawable.ic_microphone, "Start dictation. Drag to move.", start)
     private val done = button(R.drawable.ic_done, "Done. Insert dictation", finish)
     private val timer = TextView(context).apply { textSize = 15f; setTextColor(Color.WHITE); text = "0:00" }
@@ -51,7 +52,7 @@ class FloatingMicrophone(
     }
     private val preferences = context.getSharedPreferences("bubblePosition", Context.MODE_PRIVATE)
     private var right = preferences.getInt("right", context.dp(16))
-    private var bottom = preferences.getInt("bottom", context.dp(16))
+    private var bottom = preferences.getInt("bottom", keyboardGap)
     var keyboardVisible = false
         private set
 
@@ -104,7 +105,7 @@ class FloatingMicrophone(
         val compact = mic.isVisible
         position.width = if (compact) size else minOf(context.dp(276), width)
         position.x = if (compact) right.coerceIn(0, (width - size).coerceAtLeast(0)) else (width - position.width) / 2
-        position.y = bottom.coerceIn(0, (height - size).coerceAtLeast(0))
+        position.y = bottom.coerceAtLeast(keyboardGap).coerceAtMost((height - size).coerceAtLeast(0))
         windows.updateViewLayout(this, position)
     }
 
@@ -162,5 +163,11 @@ class FloatingMicrophone(
     fun progress(value: RecordingProgress) {
         timer.text = "${value.seconds / 60}:${(value.seconds % 60).toString().padStart(2, '0')}"
         waveform.addSamples(value.waveform)
+    }
+
+    companion object {
+        const val SIZE_DP = 56
+        // Apps can draw a 48 dp toolbar above the keyboard, outside the IME insets.
+        const val KEYBOARD_GAP_DP = 48 + 8
     }
 }

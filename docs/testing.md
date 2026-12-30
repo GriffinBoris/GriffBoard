@@ -21,6 +21,7 @@ Recording tests that require a selected model skip without one. The insertion te
 
 - Try portrait, landscape, large text, light and dark themes, and the keyboard you use every day.
 - Focus a messaging field, drag the mic and dismiss the keyboard. Reopen the keyboard and confirm the mic returns at its saved position.
+- Drag the mic down to the keyboard, then change the docked keyboard height. With enough room, the mic and recording bar should leave 56 dp above the keyboard for an app toolbar. Check that a higher saved position still works.
 - Check that the mic stays hidden in phone, number, date and password fields.
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
 - Press a volume key while recording. Confirm the timer keeps advancing while the volume panel appears and disappears. Switch to another field and confirm dictation stops with an explanation.
@@ -32,6 +33,8 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For 0.5.2, the placement test started with a saved gap of zero and checked both controls against a 48 dp toolbar area. It failed on 0.5.1 and passed on 0.5.2. On the Android 16 emulator, resizing Gboard by 343 pixels kept the gap at 147 pixels (56 dp). This checks docked keyboards. A detached keyboard can report a zero bottom inset.
 
 For 0.5.1, opening the volume panel reproduced an unexpected cancellation on 0.5.0. After an in-place upgrade on the Android 16 ARM64 emulator, Tiny English and the floating mic setting were preserved. Recording continued through the volume panel and stopped with an explanation on an app switch. All 11 device tests passed offline in a single instrumentation run, including fixture insertion after a simulated System UI event. The Galaxy S26 Ultra still needs a physical check.
 

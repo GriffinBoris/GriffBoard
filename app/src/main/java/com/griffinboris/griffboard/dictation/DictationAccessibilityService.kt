@@ -158,7 +158,8 @@ class DictationAccessibilityService : AccessibilityService() {
             return
         }
         if (bubble != null) return
-        val position = layout(dp(56), dp(56))
+        val size = dp(FloatingMicrophone.SIZE_DP)
+        val position = layout(size, size)
         val view = FloatingMicrophone(this, windows, position, ::startFromBubble, {
             if (voice.state == VoiceController.State.RECORDING) voice.stopRecording()
         }, cancel = { cancelSession() }, keyboardHidden = {
