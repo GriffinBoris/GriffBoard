@@ -46,7 +46,7 @@ class FloatingMicrophone(
     private val start: () -> Unit,
     private val finish: () -> Unit,
     cancel: () -> Unit,
-    keyboardHidden: () -> Unit,
+    keyboardChanged: (visible: Boolean) -> Unit,
 ) : FrameLayout(context) {
     /** Capsule width, space reserved right of the ribbon, action button scale, and control opacities. */
     private class Shape(val width: Float, val tail: Float, val action: Float, val controls: Float, val timer: Float) {
@@ -87,7 +87,8 @@ class FloatingMicrophone(
         style = Paint.Style.STROKE
         strokeWidth = context.dp(1).toFloat()
     }
-    private var bottom = keyboardGap
+    private var draggedGap: Int? = null
+    private var textBox: IntRange? = null
     private var state = VoiceController.State.IDLE
     private var icon = 0
     private var inserted = false
@@ -101,7 +102,7 @@ class FloatingMicrophone(
     init {
         setWillNotDraw(false)
         val right = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        addView(waveform, LayoutParams(0, context.dp(49), right))
+        addView(waveform, LayoutParams(0, size, right))
         addView(timer, LayoutParams(-2, -2, right).apply { rightMargin = size + context.dp(TIMER_GAP_DP) })
         addView(dismiss, LayoutParams(context.dp(DISMISS_WIDTH_DP), size, right))
         addView(action, LayoutParams(size, size, right))
@@ -134,7 +135,8 @@ class FloatingMicrophone(
                 position.flags = if (visible) position.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                     else position.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 // A drag lasts only while this keyboard is open. The next one may differ in height or belong to another app.
-                if (visible) bottom = keyboardGap else keyboardHidden()
+                if (visible) draggedGap = null
+                keyboardChanged(visible)
                 place()
             }
             insets
@@ -252,7 +254,8 @@ class FloatingMicrophone(
         val height = metrics.bounds.height() - insets.top - insets.bottom
         position.width = minOf(windowWidth, width)
         position.x = margin.coerceAtMost(width - position.width)
-        position.y = bottom.coerceAtLeast(keyboardGap).coerceAtMost((height - size).coerceAtLeast(0))
+        val gap = draggedGap ?: microphoneGap(textBox, insets.top..insets.top + height, size, keyboardGap, margin)
+        position.y = gap.coerceAtLeast(keyboardGap).coerceAtMost((height - size).coerceAtLeast(0))
         windows.updateViewLayout(this, position)
     }
 
@@ -286,14 +289,14 @@ class FloatingMicrophone(
                     val dy = startY - event.rawY
                     if (abs(dx) > slop || abs(dy) > slop) moved = true
                     if (moved && state == VoiceController.State.IDLE) {
-                        bottom = originY + dy.toInt()
+                        draggedGap = originY + dy.toInt()
                         place()
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!moved) view.performClick()
-                    else if (state == VoiceController.State.IDLE) bottom = position.y
+                    else if (state == VoiceController.State.IDLE) draggedGap = position.y
                 MotionEvent.ACTION_CANCEL -> {
-                    bottom = originY
+                    draggedGap = originY
                     place()
                 }
             }
@@ -314,6 +317,13 @@ class FloatingMicrophone(
             VoiceController.State.CANCELLING -> "Cancelling dictation"
             else -> null
         }
+    }
+
+    /** Keep clear of the text box, given as its top and bottom on screen. The capsule stays put while dictating. */
+    fun avoid(textBox: IntRange) {
+        if (state != VoiceController.State.IDLE || textBox == this.textBox) return
+        this.textBox = textBox
+        place()
     }
 
     /** Close the next transition to idle with a checkmark because the text reached its field. */

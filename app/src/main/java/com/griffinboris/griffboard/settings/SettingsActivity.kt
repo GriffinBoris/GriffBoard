@@ -119,7 +119,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun accessibilitySetup() {
         MaterialAlertDialogBuilder(this).setTitle("Enable GriffBoard Voice")
-            .setMessage("GriffBoard uses Accessibility to show the microphone and insert text. It receives field, cursor and app changes to cancel stale recordings. It does not retrieve screen contents.\n\nIn Accessibility, open Installed apps or Downloaded apps and enable GriffBoard Voice.")
+            .setMessage("GriffBoard uses Accessibility to show the microphone and insert text. It receives field, cursor and app changes to cancel stale recordings. It also uses screen access to find the text box, so the microphone does not cover it. It uses only the position of the box, never the text on your screen.\n\nIn Accessibility, open Installed apps or Downloaded apps and enable GriffBoard Voice.")
             .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .setNegativeButton("Cancel", null).show()
     }

@@ -217,7 +217,7 @@ class DictationInstrumentedTest {
                         bubble.state(VoiceController.State.RECORDING)
                         bubble.progress(RecordingProgress(8, floatArrayOf(0.8f, 0.9f, 0.6f)))
                     }, finish = { bubble.state(VoiceController.State.TRANSCRIBING) },
-                        cancel = { bubble.state(VoiceController.State.IDLE) }, keyboardHidden = {})
+                        cancel = { bubble.state(VoiceController.State.IDLE) }, keyboardChanged = {})
                     val field = EditText(activity)
                     activity.setContentView(field)
                     field.requestFocus()
@@ -364,6 +364,51 @@ class DictationInstrumentedTest {
                     assertTrue(first.text.isEmpty())
                     assertTrue(second.text.isEmpty())
                 }
+            }
+        } finally {
+            preferences.floating = original
+            instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
+        }
+    }
+
+    @Test fun fieldMicStaysClearOfAGrowingTextBox() = withService {
+        assumeNotNull(ModelStore(context).selected())
+        shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}")
+        val preferences = DictationPreferences(context)
+        val original = preferences.floating
+        val microphone = "Start dictation. Drag up or down to move."
+        try {
+            preferences.floating = true
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                lateinit var message: EditText
+                scenario.onActivity { activity ->
+                    message = EditText(activity)
+                    val composer = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.BOTTOM
+                        fitsSystemWindows = true
+                        addView(message, LinearLayout.LayoutParams(-1, -2))
+                        // The row of buttons that chat apps put between the message and the keyboard.
+                        addView(TextView(activity), LinearLayout.LayoutParams(-1, activity.dp(56)))
+                    }
+                    activity.setContentView(composer)
+                    message.requestFocus()
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(message, 0)
+                }
+                fun spaceAboveBox(): Int? {
+                    val mic = Rect().also { (node(microphone) ?: return null).getBoundsInScreen(it) }
+                    val box = IntArray(2)
+                    scenario.onActivity { message.getLocationOnScreen(box) }
+                    return box[1] - mic.bottom
+                }
+                fun sitsJustAbove() = spaceAboveBox()?.let { it in context.dp(8)..context.dp(24) } == true
+                await { sitsJustAbove() }
+                saveScreenshot("field-composer.png")
+                scenario.onActivity { message.setText("One\nTwo\nThree\nFour") }
+                await { sitsJustAbove() }
+                saveScreenshot("field-composer-grown.png")
+                scenario.onActivity { message.setText("Line\n".repeat(40)) }
+                await { spaceAboveBox()?.let { it < 0 } == true }
             }
         } finally {
             preferences.floating = original

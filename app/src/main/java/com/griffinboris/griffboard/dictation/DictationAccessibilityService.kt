@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import com.griffinboris.griffboard.R
@@ -31,8 +32,13 @@ import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceSession
 import com.griffinboris.griffboard.voice.VoiceRecorder
 import com.griffinboris.griffboard.voice.WhisperTranscriber
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 
 class DictationAccessibilityService : AccessibilityService() {
@@ -47,6 +53,8 @@ class DictationAccessibilityService : AccessibilityService() {
     private var panel: DictationPanel? = null
     private var bubble: FloatingMicrophone? = null
     private var foreground = false
+    private val layoutChanges = Channel<Unit>(Channel.CONFLATED)
+    private val textBoxLocator = TextBoxLocator { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
     private val idleClose: Runnable = Runnable { if (voice.state == VoiceController.State.IDLE) closePanel() }
@@ -68,6 +76,7 @@ class DictationAccessibilityService : AccessibilityService() {
         if (state != VoiceController.State.IDLE) return
         target = null
         session.invalidate()
+        layoutChanges.trySend(Unit)
         if (panel == null) stopRecordingService() else main.postDelayed(idleClose, 120_000)
     }
 
@@ -102,10 +111,32 @@ class DictationAccessibilityService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         }, RECEIVER_NOT_EXPORTED)
+        scope.launch { for (change in layoutChanges) keepClearOfTextBox() }
+    }
+
+    private suspend fun keepClearOfTextBox() {
+        val microphone = bubble ?: return
+        // The other app answers this call, so a slow one must not block recording or the ribbon.
+        val textBox = withContext(Dispatchers.IO) { textBoxLocator.locate() }
+        if (textBox == null) {
+            // Web pages describe themselves gradually. Retry on a later change, without searching nonstop.
+            delay(500)
+            return
+        }
+        if (bubble === microphone) microphone.avoid(textBox)
+    }
+
+    private fun listenForLayoutChanges(enabled: Boolean) {
+        serviceInfo = serviceInfo?.apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                if (enabled) LAYOUT_EVENTS else 0
+        } ?: return
     }
 
     override fun onServiceConnected() {
         activeReference = WeakReference(this)
+        // Cached positions go stale because the service listens for layout changes only while the mic is attached.
+        setCacheEnabled(false)
         DictationShortcuts.sync(this)
     }
 
@@ -137,6 +168,10 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType and LAYOUT_EVENTS != 0) {
+            if (bubble?.keyboardVisible == true && voice.state == VoiceController.State.IDLE) layoutChanges.trySend(Unit)
+            return
+        }
         val packageName = event.packageName?.toString() ?: return
         if (event.eventTime < sessionStartTime || packageName == this.packageName) return
         // System UI announces overlays such as the volume panel while the editor still has focus.
@@ -165,11 +200,12 @@ class DictationAccessibilityService : AccessibilityService() {
         val position = layout(size, size)
         val view = FloatingMicrophone(this, windows, position, ::startFromBubble, {
             if (voice.state == VoiceController.State.RECORDING) voice.stopRecording()
-        }, cancel = { cancelSession() }, keyboardHidden = {
-            cancelSession("Dictation stopped because the keyboard closed.")
+        }, cancel = { cancelSession() }, keyboardChanged = { visible ->
+            if (visible) layoutChanges.trySend(Unit) else cancelSession("Dictation stopped because the keyboard closed.")
         })
         bubble = view
         windows.addView(view, position)
+        listenForLayoutChanges(true)
     }
 
     private fun startFromBubble() {
@@ -273,6 +309,7 @@ class DictationAccessibilityService : AccessibilityService() {
             cancelSession()
             windows.removeView(it)
             bubble = null
+            listenForLayoutChanges(false)
         }
     }
     private fun closePanel() {
@@ -308,6 +345,7 @@ class DictationAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
     companion object {
+        private const val LAYOUT_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
         private var activeReference = WeakReference<DictationAccessibilityService>(null)
         val active: DictationAccessibilityService? get() = activeReference.get()
     }

@@ -5,7 +5,10 @@
     <color name="dictation_muted">#9A9FA9</color>
     <color name="dictation_action">#5B8DFF</color>
     <color name="dictation_on_action">#0C1730</color>
-    <color name="waveform_start">#65E6D4</color>
-    <color name="waveform_middle">#83BBFF</color>
-    <color name="waveform_end">#C1A3FF</color>
+    <color name="ribbon_body_from">#7A3DFF</color>
+    <color name="ribbon_body_to">#FF5FC4</color>
+    <color name="ribbon_vowel_from">#2F7BFF</color>
+    <color name="ribbon_vowel_to">#7D6BFF</color>
+    <color name="ribbon_consonant_from">#19E0B0</color>
+    <color name="ribbon_consonant_to">#3FC4FF</color>
 </resources>

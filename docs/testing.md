@@ -21,6 +21,7 @@ Recording tests that require a selected model skip without one. The insertion te
 
 - Try portrait, landscape, large text, light and dark themes, and the keyboard you use every day.
 - Focus a messaging field and drag the mic diagonally. Check that it moves vertically along the right edge and stays there while the keyboard is open. Close and reopen the keyboard, then try another app. The mic should return to just above the keyboard each time.
+- In a chat app with a button row under the message box, check that the mic sits above the box and moves up as the message grows. Check a web page in Chrome and a full-screen note too.
 - Drag the mic down to the keyboard, then change the docked keyboard height. With enough room, the mic and recording bar should leave 56 dp above the keyboard for an app toolbar.
 - Check that the mic stays hidden in phone, number, date and password fields.
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
@@ -35,6 +36,10 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For 0.5.7 text box placement, the Android 16 emulator reproduced the mic covering a message box that has a button row under it. After the change, the mic cleared the box in a Chrome page and in the Contacts form in all seven openings, and moved up as a message in Chrome grew. A new device test covers a growing box and one that fills the screen; it passed three times in a row. All 13 device tests ran: 11 passed and the two that need Tiny English were skipped. Installing a build with screen access over one without it left the service enabled. Samsung Keyboard and other chat apps were not checked.
+
+For the 0.5.7 shader ribbons, JVM tests, Android lint, and all device tests that need no model passed on the Android 16 emulator. The two that need Tiny English were skipped. The ribbon test passed three times in each theme, and the capsule test passed in dark mode and with animations off. The field-change test exposed a crash when Android drew one last software frame of a closing window; the ribbon now skips that frame, and the test passed three times in a row. Median GPU time per frame matched the previous ribbons on the emulator (18 ms). Smoothness and battery use on a phone were not checked.
 
 For 0.5.6 fresh placement, the Android 16 emulator reproduced the old behavior: one drag saved a height that every later keyboard reused. After the change, the mic returned to 147 pixels (56 dp) above Gboard when the keyboard reopened after two different drags, when another app opened its keyboard, and in landscape. JVM tests and Android lint passed. Of the 12 device tests, 10 passed and the two that need Tiny English were skipped. Samsung Keyboard and floating keyboards were not checked.
 

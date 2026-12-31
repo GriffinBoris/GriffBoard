@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">GriffBoard</string>
     <string name="voice_name">GriffBoard Voice</string>
-    <string name="dictation_accessibility_description">Use an optional floating microphone and insert your on-device Whisper transcript into the focused text field while keeping your preferred keyboard. Tap the floating microphone or Record to start dictation. Changing fields or apps cancels recording. GriffBoard does not read screen contents, save entered text, or send audio to a server.</string>
+    <string name="dictation_accessibility_description">Use an optional floating microphone and insert your on-device Whisper transcript into the focused text field while keeping your preferred keyboard. Tap the floating microphone or Record to start dictation. Changing fields or apps cancels recording. GriffBoard uses screen access only to find the text box, so the microphone does not cover it. It does not use the text on your screen, save entered text, or send audio to a server.</string>
 </resources>

@@ -15,7 +15,7 @@ If you used the old GriffBoard keyboard, select another keyboard before upgradin
 7. In Android Accessibility settings, open **Installed apps** or **Downloaded apps** and enable **GriffBoard Voice**.
 8. Return to GriffBoard and turn on **Floating microphone**.
 
-The Accessibility service connects to the active editor without retrieving screen contents. No keyboard switch or separate overlay permission is required.
+The Accessibility service connects to the active editor. It also has permission to retrieve screen contents, which Android requires before an app can find where a text box is. GriffBoard uses that access only for the position of the focused text box, and only while the microphone is available for that field. It never uses, stores or sends the text on your screen. No keyboard switch or separate overlay permission is required.
 
 ## Dictate
 
@@ -23,7 +23,7 @@ The Accessibility service connects to the active editor without retrieving scree
 2. Tap the floating microphone and speak.
 3. Tap **✓** to finish. Whisper transcribes the recording locally and inserts the result in the original field.
 
-Drag the microphone up or down along the right edge. It stays there until the keyboard closes. Each time a keyboard opens, GriffBoard places the microphone just above it again. When you tap it, the microphone stretches into a capsule and **✓** takes its place. Three ribbons follow different parts of your voice: the low body (violet), vowels (blue) and crisp consonants (teal). They adjust to how loudly you speak and flatten when you pause. After you tap **✓**, the ribbons keep moving while Whisper works, then close into a checkmark when the text is inserted. Tap **×** to cancel at any time. There is no fixed recording limit. Longer recordings use more memory.
+Drag the microphone up or down along the right edge. It stays there until the keyboard closes. Each time a keyboard opens, GriffBoard places the microphone just above it again. If the text box is in the way, the microphone sits above the box and moves up as the box grows. When the box fills most of the screen, or the app does not report it, the microphone stays by the keyboard. When you tap it, the microphone stretches into a capsule and **✓** takes its place. Three ribbons follow different parts of your voice: the low body (violet), vowels (blue) and crisp consonants (teal). They adjust to how loudly you speak and flatten when you pause. After you tap **✓**, the ribbons keep moving while Whisper works, then close into a checkmark when the text is inserted. Tap **×** to cancel at any time. There is no fixed recording limit. Longer recordings use more memory.
 
 The mic stays hidden in password, number, date and phone fields, and when the on-screen keyboard closes. Switching fields or apps, moving the cursor, locking the phone or dismissing the keyboard cancels floating dictation. Custom editors may not expose an Android text connection.
 
