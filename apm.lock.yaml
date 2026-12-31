@@ -410,7 +410,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:ce96785e10bd1d0079635c3fd1f9978c222068e00d158593d9cddbaa441d56b0
+  content_hash: sha256:6c9674c5a9996aa57a4a5a02f2723bfcc45a50ec79962bc39fb24bfa5e9bf2ef
 - kind: project-relative
   target: claude
   value: .claude/rules/engineering-baseline.md
@@ -932,7 +932,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:ce96785e10bd1d0079635c3fd1f9978c222068e00d158593d9cddbaa441d56b0
+  content_hash: sha256:6c9674c5a9996aa57a4a5a02f2723bfcc45a50ec79962bc39fb24bfa5e9bf2ef
 - kind: project-relative
   target: claude
   value: .claude/skills/push-guidance-to-agents
@@ -2290,6 +2290,6 @@ local_deployed_files:
 - .claude/skills/project-architecture
 - .claude/skills/project-architecture/SKILL.md
 local_deployed_file_hashes:
-  .agents/skills/project-architecture/SKILL.md: sha256:ce96785e10bd1d0079635c3fd1f9978c222068e00d158593d9cddbaa441d56b0
+  .agents/skills/project-architecture/SKILL.md: sha256:6c9674c5a9996aa57a4a5a02f2723bfcc45a50ec79962bc39fb24bfa5e9bf2ef
   .claude/rules/project-baseline.md: sha256:4f739cc53fae3b9fc3fe12d3811808c0d4fbae9e98677a2beee065db12384484
-  .claude/skills/project-architecture/SKILL.md: sha256:ce96785e10bd1d0079635c3fd1f9978c222068e00d158593d9cddbaa441d56b0
+  .claude/skills/project-architecture/SKILL.md: sha256:6c9674c5a9996aa57a4a5a02f2723bfcc45a50ec79962bc39fb24bfa5e9bf2ef

@@ -17,6 +17,7 @@ import android.os.ResultReceiver
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
@@ -74,6 +75,7 @@ class DictationAccessibilityService : AccessibilityService() {
         if (!session.accepts(token) || locked()) return
         val connection = target
         connection?.commitText(text, 1, null)
+        if (connection != null) bubble?.inserted()
         panel?.let {
             resultText = text
             it.result(text, connection != null)
@@ -81,6 +83,7 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     private fun showError(message: String) {
+        bubble?.performHapticFeedback(HapticFeedbackConstants.REJECT)
         panel?.error(message) ?: Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 

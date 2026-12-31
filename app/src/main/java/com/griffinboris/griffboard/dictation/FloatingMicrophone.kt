@@ -1,48 +1,81 @@
 package com.griffinboris.griffboard.dictation
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.animation.doOnEnd
 import androidx.core.content.edit
-import androidx.core.view.isVisible
+import androidx.core.view.isInvisible
+import androidx.core.view.updateLayoutParams
 import com.griffinboris.griffboard.R
 import com.griffinboris.griffboard.settings.dp
 import com.griffinboris.griffboard.voice.RecordingProgress
 import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceWaveform
 import kotlin.math.abs
+import kotlin.math.ceil
 
+/** One capsule, anchored on the right, that stretches from the microphone into the dictation controls. */
 @SuppressLint("ViewConstructor", "SetTextI18n", "RtlHardcoded")
 class FloatingMicrophone(
     context: Context,
     private val windows: WindowManager,
     private val position: WindowManager.LayoutParams,
-    start: () -> Unit,
-    finish: () -> Unit,
+    private val start: () -> Unit,
+    private val finish: () -> Unit,
     cancel: () -> Unit,
     keyboardHidden: () -> Unit,
 ) : FrameLayout(context) {
+    /** Capsule width, space reserved right of the ribbon, action button scale, and control opacities. */
+    private class Shape(val width: Float, val tail: Float, val action: Float, val controls: Float, val timer: Float) {
+        fun towards(target: Shape, fraction: Float) = Shape(
+            // The closing spring must not squeeze the capsule narrower than its button.
+            (width + (target.width - width) * fraction).coerceAtLeast(minOf(width, target.width)),
+            tail + (target.tail - tail) * fraction,
+            action + (target.action - action) * fraction,
+            controls + (target.controls - controls) * fraction,
+            timer + (target.timer - timer) * fraction,
+        )
+    }
+
     private val size = context.dp(SIZE_DP)
+    private val margin = context.dp(16)
     private val keyboardGap = context.dp(KEYBOARD_GAP_DP)
-    private val mic = button(R.drawable.ic_microphone, "Start dictation. Drag up or down to move.", start)
-    private val dismiss = button(R.drawable.ic_cancel, "Cancel dictation", cancel)
-    private val done = button(R.drawable.ic_done, "Done. Insert dictation", finish)
+    private val action = ImageButton(context).apply {
+        setPadding(0, 0, 0, 0)
+        setOnClickListener { act() }
+    }
+    private val dismiss = ImageButton(context).apply {
+        contentDescription = "Cancel dictation"
+        setImageResource(R.drawable.ic_cancel)
+        setPadding(0, 0, 0, 0)
+        setOnClickListener { cancel() }
+    }
     private val timer = TextView(context).apply {
-        textSize = 15f
+        textSize = 14f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         fontFeatureSettings = "tnum"
         text = "0:00"
@@ -50,31 +83,50 @@ class FloatingMicrophone(
     private val waveform = VoiceWaveform(context).apply {
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    private val controls = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        isBaselineAligned = false
-        addView(dismiss, size, size)
-        addView(timer)
-        addView(waveform, LinearLayout.LayoutParams(0, context.dp(40), 1f))
-        addView(done, size, size)
-        visibility = GONE
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = context.dp(1).toFloat()
     }
     private val preferences = context.getSharedPreferences("bubblePosition", Context.MODE_PRIVATE)
     private var bottom = preferences.getInt("bottom", keyboardGap)
+    private var state = VoiceController.State.IDLE
+    private var icon = 0
+    private var inserted = false
+    private var shape = shapeFor(state)
+    private var windowWidth = size
+    private var morph: ValueAnimator? = null
+    private val showMicrophone = Runnable { showIcon(R.drawable.ic_microphone) }
     var keyboardVisible = false
         private set
 
     init {
-        addView(mic, -1, -1)
-        addView(controls, -1, -1)
+        setWillNotDraw(false)
+        val right = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        addView(waveform, LayoutParams(0, context.dp(49), right))
+        addView(timer, LayoutParams(-2, -2, right).apply { rightMargin = size + context.dp(TIMER_GAP_DP) })
+        addView(dismiss, LayoutParams(context.dp(DISMISS_WIDTH_DP), size, right))
+        addView(action, LayoutParams(size, size, right))
         applyColors()
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) =
+                outline.setRoundRect((width - shape.width).toInt(), 0, width, height, height / 2f)
+        }
+        clipToOutline = true
         elevation = context.dp(6).toFloat()
+        describe()
+        showIcon(R.drawable.ic_microphone)
+        show(shape)
+        settle()
         // Keep the window attached for IME insets, but pass every touch through while hidden.
         alpha = 0f
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         position.flags = position.flags or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         position.gravity = Gravity.RIGHT or Gravity.BOTTOM
         position.fitInsetsTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.ime()
+        // Android slides resized windows from their old left edge, which pulls the capsule off its right anchor.
+        // Android 13 has no public switch for that slide.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) position.setCanPlayMoveAnimation(false)
         setOnApplyWindowInsetsListener { _, insets ->
             val visible = insets.isVisible(WindowInsets.Type.ime())
             if (visible != keyboardVisible) {
@@ -94,39 +146,104 @@ class FloatingMicrophone(
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyColors()
-        place()
+        morphTo(shapeFor(state))
     }
 
     private fun applyColors() {
-        val ink = context.getColor(R.color.dictation_ink)
-        background = GradientDrawable().apply {
-            cornerRadius = size / 2f
-            setColor(context.getColor(R.color.dictation_surface))
-            setStroke(context.dp(1), context.getColor(R.color.dictation_outline))
-        }
-        fun actionBackground(inset: Int): RippleDrawable {
-            val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
-                context.getColor(R.color.dictation_action_start), context.getColor(R.color.dictation_action_end)
-            )).apply { shape = GradientDrawable.OVAL }
-            return RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), InsetDrawable(fill, context.dp(inset)), null)
-        }
-        mic.background = actionBackground(3)
-        done.background = actionBackground(6)
-        val cancelFill = GradientDrawable().apply {
+        fill.color = context.getColor(R.color.dictation_surface)
+        stroke.color = context.getColor(R.color.dictation_outline)
+        val circle = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(context.getColor(R.color.dictation_cancel))
+            setColor(context.getColor(R.color.dictation_action))
         }
-        dismiss.background = RippleDrawable(ColorStateList.valueOf(0x304777EB),
-            InsetDrawable(cancelFill, context.dp(9)), null)
-        dismiss.setColorFilter(ink)
-        timer.setTextColor(ink)
+        val onAction = context.getColor(R.color.dictation_on_action)
+        action.background = RippleDrawable(ColorStateList.valueOf(onAction and 0x40FFFFFF),
+            InsetDrawable(circle, context.dp(5)), null)
+        action.setColorFilter(onAction)
+        val muted = context.getColor(R.color.dictation_muted)
+        dismiss.background = RippleDrawable(ColorStateList.valueOf(muted and 0x40FFFFFF), null, null)
+        dismiss.setColorFilter(muted)
+        timer.setTextColor(context.getColor(R.color.dictation_ink))
+        invalidate()
     }
 
-    private fun button(icon: Int, label: String, action: () -> Unit) = ImageButton(context).apply {
-        contentDescription = label
-        setImageResource(icon)
-        setPadding(0, 0, 0, 0)
-        setOnClickListener { action() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val inset = stroke.strokeWidth / 2
+        val left = width - shape.width
+        val radius = height / 2f
+        canvas.drawRoundRect(left, 0f, width.toFloat(), height.toFloat(), radius, radius, fill)
+        canvas.drawRoundRect(left + inset, inset, width - inset, height - inset, radius - inset, radius - inset, stroke)
+    }
+
+    private fun shapeFor(state: VoiceController.State): Shape {
+        val available = windows.currentWindowMetrics.bounds.width() - 2 * margin
+        return when (state) {
+            VoiceController.State.IDLE -> Shape(size.toFloat(), context.dp(12).toFloat(), 1f, 0f, 0f)
+            VoiceController.State.RECORDING -> Shape(minOf(context.dp(280), available).toFloat(),
+                size + ceil(timer.paint.measureText(timer.text.toString())) + 2 * context.dp(TIMER_GAP_DP), 1f, 1f, 1f)
+            else -> Shape(minOf(context.dp(204), available).toFloat(), context.dp(16).toFloat(), 0f, 1f, 0f)
+        }
+    }
+
+    private fun morphTo(target: Shape) {
+        stopMorph()
+        val from = shape
+        listOf(waveform, dismiss).forEach { it.isInvisible = from.controls == 0f && target.controls == 0f }
+        timer.isInvisible = from.timer == 0f && target.timer == 0f
+        action.isInvisible = from.action == 0f && target.action == 0f
+        // Resize the window once, with room for the overshoot, and move only the capsule inside it.
+        windowWidth = maxOf(from.width, target.width).toInt() + context.dp(12)
+        place()
+        val animation = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 380
+            interpolator = OvershootInterpolator(1f)
+            addUpdateListener { show(from.towards(target, it.animatedValue as Float)) }
+            doOnEnd { if (morph === it) { settle(); place() } }
+        }
+        morph = animation
+        animation.start()
+    }
+
+    private fun stopMorph() {
+        val running = morph
+        morph = null
+        running?.cancel()
+    }
+
+    private fun show(value: Shape) {
+        shape = value
+        // Controls appear only once the capsule is wide enough to hold them side by side.
+        fun fade(amount: Float) = ((amount - 0.6f) / 0.4f).coerceIn(0f, 1f)
+        waveform.updateLayoutParams<LayoutParams> {
+            width = (value.width - value.tail - context.dp(RIBBON_START_DP)).toInt().coerceAtLeast(0)
+            rightMargin = value.tail.toInt()
+        }
+        waveform.alpha = fade(value.controls)
+        dismiss.alpha = waveform.alpha
+        dismiss.translationX = context.dp(DISMISS_WIDTH_DP) - value.width
+        timer.alpha = fade(value.timer)
+        action.scaleX = value.action.coerceAtLeast(0f)
+        action.scaleY = action.scaleX
+        invalidateOutline()
+        invalidate()
+    }
+
+    private fun settle() {
+        morph = null
+        windowWidth = shape.width.toInt()
+        waveform.isInvisible = shape.controls == 0f
+        dismiss.isInvisible = shape.controls == 0f
+        timer.isInvisible = shape.timer == 0f
+        action.isInvisible = shape.action == 0f
+        if (state == VoiceController.State.IDLE) waveform.show(state)
+    }
+
+    private fun showIcon(resource: Int) {
+        if (icon == resource) return
+        icon = resource
+        action.setImageResource(resource)
+        ObjectAnimator.ofInt(action, "imageAlpha", 0, 255).setDuration(180).start()
     }
 
     private fun place() {
@@ -134,12 +251,20 @@ class FloatingMicrophone(
         val insets = metrics.windowInsets.getInsets(position.fitInsetsTypes)
         val width = metrics.bounds.width() - insets.left - insets.right
         val height = metrics.bounds.height() - insets.top - insets.bottom
-        val compact = mic.isVisible
-        position.width = if (compact) size else minOf(context.dp(292), width)
-        position.x = if (compact) context.dp(16).coerceAtMost((width - size).coerceAtLeast(0))
-            else (width - position.width) / 2
+        position.width = minOf(windowWidth, width)
+        position.x = margin.coerceAtMost(width - position.width)
         position.y = bottom.coerceAtLeast(keyboardGap).coerceAtMost((height - size).coerceAtLeast(0))
         windows.updateViewLayout(this, position)
+    }
+
+    private fun act() {
+        if (state == VoiceController.State.IDLE) {
+            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            start()
+        } else if (state == VoiceController.State.RECORDING) {
+            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            finish()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -149,7 +274,7 @@ class FloatingMicrophone(
         var originY = 0
         var moved = false
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        mic.setOnTouchListener { view, event ->
+        action.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
@@ -161,15 +286,16 @@ class FloatingMicrophone(
                     val dx = startX - event.rawX
                     val dy = startY - event.rawY
                     if (abs(dx) > slop || abs(dy) > slop) moved = true
-                    if (moved) {
+                    if (moved && state == VoiceController.State.IDLE) {
                         bottom = originY + dy.toInt()
                         place()
                     }
                 }
-                MotionEvent.ACTION_UP -> if (moved) {
-                    bottom = position.y
-                    preferences.edit { putInt("bottom", bottom) }
-                } else view.performClick()
+                MotionEvent.ACTION_UP -> if (!moved) view.performClick()
+                    else if (state == VoiceController.State.IDLE) {
+                        bottom = position.y
+                        preferences.edit { putInt("bottom", bottom) }
+                    }
                 MotionEvent.ACTION_CANCEL -> {
                     bottom = originY
                     place()
@@ -179,38 +305,60 @@ class FloatingMicrophone(
         }
     }
 
-    fun state(state: VoiceController.State) {
-        val recording = state == VoiceController.State.RECORDING
-        val idle = state == VoiceController.State.IDLE
-        mic.visibility = if (idle) VISIBLE else GONE
-        controls.visibility = if (idle) GONE else VISIBLE
-        done.isVisible = recording
-        timer.isVisible = recording
-        dismiss.isEnabled = state != VoiceController.State.CANCELLING
-        val busy = !idle && !recording
-        waveform.layoutParams = (waveform.layoutParams as LinearLayout.LayoutParams).apply {
-            marginStart = context.dp(if (busy) 4 else 12)
-            marginEnd = context.dp(if (busy) 22 else 6)
+    private fun describe() {
+        action.isEnabled = state == VoiceController.State.IDLE || state == VoiceController.State.RECORDING
+        action.contentDescription = when (state) {
+            VoiceController.State.IDLE -> "Start dictation. Drag up or down to move."
+            VoiceController.State.RECORDING -> "Done. Insert dictation"
+            else -> null
         }
-        if (recording) waveform.clear()
-        waveform.setTranscribing(busy)
+        dismiss.isEnabled = state == VoiceController.State.RECORDING || state == VoiceController.State.TRANSCRIBING
         waveform.contentDescription = when (state) {
             VoiceController.State.TRANSCRIBING -> "Transcribing dictation"
             VoiceController.State.CANCELLING -> "Cancelling dictation"
             else -> null
         }
-        timer.text = "0:00"
-        place()
+    }
+
+    /** Close the next transition to idle with a checkmark because the text reached its field. */
+    fun inserted() { inserted = true }
+
+    fun state(value: VoiceController.State) {
+        state = value
+        removeCallbacks(showMicrophone)
+        if (value == VoiceController.State.RECORDING) {
+            timer.text = "0:00"
+            inserted = false
+        }
+        // Keep the ribbon moving until the capsule has closed around it.
+        if (value != VoiceController.State.IDLE) waveform.show(value)
+        describe()
+        if (value != VoiceController.State.IDLE) showIcon(R.drawable.ic_done)
+        else if (inserted) postDelayed(showMicrophone, 900)
+        else showIcon(R.drawable.ic_microphone)
+        morphTo(shapeFor(value))
     }
 
     fun progress(value: RecordingProgress) {
-        timer.text = "${value.seconds / 60}:${(value.seconds % 60).toString().padStart(2, '0')}"
+        val text = "${value.seconds / 60}:${(value.seconds % 60).toString().padStart(2, '0')}"
+        val widened = text.length != timer.text.length
+        timer.text = text
+        if (widened) morphTo(shapeFor(state))
         waveform.addSamples(value.waveform)
+    }
+
+    override fun onDetachedFromWindow() {
+        stopMorph()
+        removeCallbacks(showMicrophone)
+        super.onDetachedFromWindow()
     }
 
     companion object {
         const val SIZE_DP = 56
         // Apps can draw a 48 dp toolbar above the keyboard, outside the IME insets.
         const val KEYBOARD_GAP_DP = 48 + 8
+        private const val DISMISS_WIDTH_DP = 48
+        private const val RIBBON_START_DP = 46
+        private const val TIMER_GAP_DP = 8
     }
 }

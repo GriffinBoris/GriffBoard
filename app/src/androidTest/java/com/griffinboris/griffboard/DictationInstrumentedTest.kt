@@ -198,7 +198,7 @@ class DictationInstrumentedTest {
         }
     }
 
-    @Test fun floatingWaveformExpandsDuringTranscriptionAndCanBeCancelled() = withService {
+    @Test fun floatingCapsuleStretchesFromTheMicAndReturnsToIt() = withService {
         val service = DictationAccessibilityService.active!!
         val windows = service.getSystemService(WindowManager::class.java)
         val preferences = DictationPreferences(context)
@@ -230,31 +230,61 @@ class DictationInstrumentedTest {
                     windows.addView(bubble, params)
                 }
                 try {
+                    // The window must shrink back to the capsule, or its empty part would block touches.
+                    fun settledAt(width: Int) = await { bubble.width == service.dp(width) }
+                    fun bounds(control: String) = Rect().also { node(control)?.getBoundsInScreen(it) }
                     await { node(mic) != null }
-                    saveScreenshot("waveform-mic.png")
+                    settledAt(56)
+                    val rightEdge = windows.currentWindowMetrics.bounds.width() - service.dp(16)
+                    // Height can still follow a rising keyboard. Accessibility bounds trail each window change.
+                    fun staysOnTheRight(control: String) {
+                        val expected = rightEdge - service.dp(56) to rightEdge
+                        val until = SystemClock.uptimeMillis() + 5_000
+                        fun edges() = bounds(control).let { it.left to it.right }
+                        while (edges() != expected && SystemClock.uptimeMillis() < until) SystemClock.sleep(50)
+                        assertEquals("$control must stay on the right", expected, edges())
+                    }
+                    staysOnTheRight(mic)
+                    saveScreenshot("capsule-mic.png")
                     click(mic)
                     await { node("0:08") != null }
-                    saveScreenshot("waveform-recording.png")
+                    settledAt(280)
+                    staysOnTheRight("Done. Insert dictation")
+                    SystemClock.sleep(500)
+                    saveScreenshot("capsule-recording.png")
                     click("Done. Insert dictation")
                     await { node("Transcribing dictation") != null }
+                    settledAt(204)
+                    assertNull(node("Done. Insert dictation"))
                     instrumentation.runOnMainSync {
                         assertFalse(bubble.allViews.any { it.isShown && it is TextView })
-                        assertFalse(bubble.allViews.any { it.isShown && it.contentDescription == "Done. Insert dictation" })
                     }
-                    saveScreenshot("waveform-loading.png")
+                    saveScreenshot("capsule-transcribing.png")
+                    instrumentation.runOnMainSync {
+                        bubble.inserted()
+                        bubble.state(VoiceController.State.IDLE)
+                    }
+                    settledAt(56)
+                    staysOnTheRight(mic)
+                    saveScreenshot("capsule-inserted.png")
+                    assertNull(node("Transcribing dictation"))
+                    click(mic)
+                    settledAt(280)
                     click("Cancel dictation")
                     await { node(mic) != null }
+                    settledAt(56)
+                    staysOnTheRight(mic)
                     automation.waitForIdle(300, 5000)
-                    val before = Rect().also { node(mic)!!.getBoundsInScreen(it) }
-                    val x = before.centerX()
-                    val y = before.centerY()
+                    val microphone = bounds(mic)
+                    val x = microphone.centerX()
+                    val y = microphone.centerY()
                     shell("input touchscreen swipe $x $y ${x - service.dp(64)} ${y - service.dp(40)} 600")
                     await { position.contains("bottom") }
                     instrumentation.runOnMainSync {
                         val coordinates = IntArray(2)
                         bubble.getLocationOnScreen(coordinates)
-                        assertEquals("The mic stays on the right", before.left, coordinates[0])
-                        assertTrue("The mic moves up", coordinates[1] < before.top)
+                        assertEquals("The mic stays on the right", microphone.left, coordinates[0])
+                        assertTrue("The mic moves up", coordinates[1] < microphone.top)
                     }
                 } finally {
                     instrumentation.runOnMainSync { windows.removeView(bubble) }

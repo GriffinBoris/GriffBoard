@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.griffinboris.griffboard.settings.SettingsActivity
 import com.griffinboris.griffboard.settings.dp
+import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceWaveform
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,50 +18,53 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class VoiceFeedbackInstrumentedTest {
-    @Test fun transcriptionAnimatesBothPeaksAndPausesThenRestoresTheRecordedWaveform() {
+    @Test fun ribbonFollowsSpeechAndKeepsMovingWhileTranscribing() {
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
             lateinit var waveform: VoiceWaveform
             scenario.onActivity { activity ->
                 waveform = VoiceWaveform(activity)
-                activity.setContentView(waveform, ViewGroup.LayoutParams(activity.dp(200), activity.dp(40)))
-                waveform.addSamples(FloatArray(512) { if (it % 2 == 0) -0.2f else 0.2f })
+                activity.setContentView(waveform, ViewGroup.LayoutParams(activity.dp(200), activity.dp(50)))
+                waveform.show(VoiceController.State.RECORDING)
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            fun frame() = Bitmap.createBitmap(waveform.width, waveform.height, Bitmap.Config.ARGB_8888)
-            val original = frame()
-            val first = frame()
-            val next = frame()
 
-            fun checkMotion() {
-                scenario.onActivity {
-                    waveform.setTranscribing(true)
-                    first.eraseColor(Color.TRANSPARENT)
-                    waveform.draw(Canvas(first))
-                }
+            fun frame(): Bitmap {
+                val bitmap = Bitmap.createBitmap(waveform.width, waveform.height, Bitmap.Config.ARGB_8888)
+                scenario.onActivity { waveform.draw(Canvas(bitmap)) }
+                return bitmap
+            }
+            fun drawnHeight(bitmap: Bitmap): Int {
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                val rows = pixels.indices.filter { Color.alpha(pixels[it]) > 0 }.map { it / bitmap.width }
+                return rows.max() - rows.min() + 1
+            }
+            fun speak(peak: Float) = scenario.onActivity {
+                waveform.addSamples(FloatArray(32) { if (it % 2 == 0) -peak else peak })
+            }
+            fun await(message: String, condition: () -> Boolean) {
                 val deadline = SystemClock.uptimeMillis() + 5_000
-                do {
-                    SystemClock.sleep(50)
-                    scenario.onActivity {
-                        next.eraseColor(Color.TRANSPARENT)
-                        waveform.draw(Canvas(next))
-                    }
-                } while (first.sameAs(next) && SystemClock.uptimeMillis() < deadline)
-                assertTrue("Loading must keep moving", !first.sameAs(next))
-                scenario.onActivity { waveform.setTranscribing(false) }
+                while (!condition() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
+                assertTrue(message, condition())
             }
+            val height = waveform.height
 
-            scenario.onActivity { waveform.draw(Canvas(original)) }
-            val y = original.height / 6
-            assertTrue("Speech should fill at least two thirds of the view",
-                (0 until original.width).any { Color.alpha(original.getPixel(it, y)) > 0 })
-            checkMotion()
-            scenario.onActivity {
-                next.eraseColor(Color.TRANSPARENT)
-                waveform.draw(Canvas(next))
-                assertTrue("Recording restores the captured waveform", original.sameAs(next))
-                waveform.clear()
-            }
-            checkMotion()
+            await("Silence should be a thin line") { drawnHeight(frame()) < height / 4 }
+            speak(0.2f)
+            await("Speech should fill at least half of the view") { drawnHeight(frame()) > height / 2 }
+            speak(0f)
+            await("A pause should settle back to a line") { drawnHeight(frame()) < height / 4 }
+
+            scenario.onActivity { waveform.show(VoiceController.State.TRANSCRIBING) }
+            await("Transcription should fill the ribbon after a pause") { drawnHeight(frame()) > height / 3 }
+            val first = frame()
+            await("Transcription must keep moving") { !first.sameAs(frame()) }
+
+            scenario.onActivity { waveform.show(VoiceController.State.IDLE) }
+            val resting = frame()
+            SystemClock.sleep(200)
+            assertTrue("The ribbon rests when dictation ends", resting.sameAs(frame()))
+            assertTrue(drawnHeight(resting) < height / 4)
         }
     }
 }

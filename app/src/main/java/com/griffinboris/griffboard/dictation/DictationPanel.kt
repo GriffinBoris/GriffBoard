@@ -68,7 +68,7 @@ class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, co
     fun state(state: VoiceController.State) {
         val recording = state == VoiceController.State.RECORDING
         val busy = state == VoiceController.State.TRANSCRIBING || state == VoiceController.State.CANCELLING
-        waveform.setTranscribing(busy)
+        waveform.show(state)
         primary.isEnabled = state != VoiceController.State.CANCELLING
         detail.visibility = if (busy) View.INVISIBLE else View.VISIBLE
         if (recording) {
@@ -76,7 +76,6 @@ class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, co
             transcript.text = ""
             transcript.visibility = View.GONE
             copyButton.visibility = View.GONE
-            waveform.clear()
             title.text = "Recording · 0s"
             detail.text = "Tap Stop to transcribe. Changing fields cancels recording."
         } else if (busy) {

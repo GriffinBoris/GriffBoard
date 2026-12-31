@@ -25,7 +25,7 @@ GriffBoard is a single-module Kotlin Android dictation app with local Whisper in
 - Keep recording and inference off the main thread. Android owns the selected keyboard. Do not register a custom keyboard.
 - Native inference is serialized. Cancellation must reach whisper.cpp, and native contexts must be freed after use.
 - Standalone dictation uses an explicitly enabled Accessibility input method without screen-content retrieval. All shortcut preferences default off. Keep overlays non-focusable and start microphone foreground status through a visible activity. Capture the editor connection on the mic or Record tap, before any activity handoff; field, cursor, app, and lock changes invalidate the session. Copy is explicit. Closing the panel clears transcripts and stops foreground status after microphone cleanup. Share the model store, voice controller, and waveform between both paths.
-- Recording has no fixed duration cutoff. Keep PCM in memory and report captured duration and signed min/max sample buckets on the controller's coroutine context. Preserve the recorded waveform during transcription; pulse its height and opacity to indicate activity. Stop animations when the view detaches.
+- Recording has no fixed duration cutoff. Keep PCM in memory and report captured duration and signed min/max sample buckets on the controller's coroutine context. The waveform ribbon follows the current speech level, flattens in pauses, and carries a moving pulse during transcription. Stop animations when the view detaches.
 - Models use whisper.cpp GGML `.bin` format. GGUF cleanup models from OpenTranscribe are a separate runtime and must not appear as speech models.
 - Download catalog URLs use immutable Hugging Face revisions and SHA-256 digests. Publish a model only after size and digest checks. Partial downloads must never be selectable.
 - Support Android 13+ and package ARM64 for phones plus x86_64 for testing. Keep upstream C++ pinned and unmodified; pin NDK and CMake in Gradle.
@@ -40,6 +40,7 @@ GriffBoard is a single-module Kotlin Android dictation app with local Whisper in
 ## Verified Android Behaviors
 
 - Keep the mic window attached while an eligible editor has focus. When the keyboard hides, make the overlay transparent and non-touchable. An invisible root missed keyboard inset updates on the API 36 emulator.
+- Resize an animated overlay window once per transition and move the capsule inside it. Shrink the window when the animation settles, because its transparent area blocks touches. On Android 14+, call `setCanPlayMoveAnimation(false)`; otherwise a right-anchored window slides from its old left edge after each resize.
 - Ignore delayed window events from before the tap and events from the current keyboard. Gboard can announce its window during foreground startup while the original editor still has focus.
 
 - Apply system/IME insets to the settings root container so the ScrollView's viewport shrinks around the focused test field. Padding only the ScrollView can leave the editor behind the keyboard.

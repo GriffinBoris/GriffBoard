@@ -1,10 +1,10 @@
 <resources>
-    <color name="dictation_surface">#192338</color>
-    <color name="dictation_outline">#485D7D</color>
-    <color name="dictation_ink">#F2F6FF</color>
-    <color name="dictation_cancel">#2C3B56</color>
-    <color name="dictation_action_start">#397FF6</color>
-    <color name="dictation_action_end">#6351DC</color>
+    <color name="dictation_surface">#212329</color>
+    <color name="dictation_outline">#40434C</color>
+    <color name="dictation_ink">#ECEEF2</color>
+    <color name="dictation_muted">#9A9FA9</color>
+    <color name="dictation_action">#5B8DFF</color>
+    <color name="dictation_on_action">#0C1730</color>
     <color name="waveform_start">#65E6D4</color>
     <color name="waveform_middle">#83BBFF</color>
     <color name="waveform_end">#C1A3FF</color>
