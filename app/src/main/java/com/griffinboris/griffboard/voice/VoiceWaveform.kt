@@ -12,7 +12,10 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import com.griffinboris.griffboard.R
 
-/** One glowing ribbon per voice band. Each swells with its own part of speech; a shared pulse runs while Whisper works. */
+/**
+ * One ribbon per voice band and one for the whole voice, over a drifting night or sunrise sky.
+ * Each ribbon swells with its own part of speech; a shared pulse runs while Whisper works.
+ */
 @SuppressLint("ViewConstructor") // Created by the dictation overlay, never inflated from XML.
 class VoiceWaveform(context: Context) : View(context) {
     private val shader = RuntimeShader(RIBBON_SHADER)
@@ -24,6 +27,8 @@ class VoiceWaveform(context: Context) : View(context) {
     private var time = 0f
     private var pulse = 0f
     private var lastFrame = 0L
+    /** Pixels at the right that the ribbons leave free for controls. The sky still fills them. */
+    var tail = 0f
     private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000
         repeatCount = ValueAnimator.INFINITE
@@ -84,13 +89,11 @@ class VoiceWaveform(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val density = resources.displayMetrics.density
-        // The capsule has no useful room for a ribbon at the very start and end of its animation.
-        if (width < 6 * density) return
         // Android can draw one last software frame while it closes the window. Shaders throw there.
         if (!canvas.isHardwareAccelerated) return
         shader.setFloatUniform("size", width.toFloat(), height.toFloat())
-        shader.setFloatUniform("density", density)
+        shader.setFloatUniform("unit", height / DESIGN_HEIGHT_DP)
+        shader.setFloatUniform("end", 1f - tail / width)
         shader.setFloatUniform("time", time)
         shader.setFloatUniform("pulse", if (state == VoiceController.State.RECORDING) -1f else pulse)
         shader.setFloatUniform("levels", levels)
@@ -110,12 +113,14 @@ class VoiceWaveform(context: Context) : View(context) {
 
     private companion object {
         const val WORKING_LEVEL = 0.8f
+        const val DESIGN_HEIGHT_DP = 56f
         /** Low voices make slow waves. Crisp consonants make quick ones. */
         val SPEEDS = floatArrayOf(3f, 5f, 8f)
         val COLORS = mapOf(
             "bodyFrom" to R.color.ribbon_body_from, "bodyTo" to R.color.ribbon_body_to,
             "vowelFrom" to R.color.ribbon_vowel_from, "vowelTo" to R.color.ribbon_vowel_to,
             "consonantFrom" to R.color.ribbon_consonant_from, "consonantTo" to R.color.ribbon_consonant_to,
+            "wholeFrom" to R.color.ribbon_whole_from, "wholeTo" to R.color.ribbon_whole_to,
         )
     }
 }

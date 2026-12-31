@@ -13,8 +13,8 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `voice/AudioCapture` | 16 kHz mono PCM capture, elapsed time and voice band levels |
 | `voice/VoiceBands` | Splits speech into three pitch bands, scaled to the speaker and background noise |
 | `voice/PcmRecording` | In-memory PCM chunks and conversion for Whisper |
-| `voice/VoiceWaveform` | One ribbon per voice band, with a moving pulse during transcription |
-| `voice/RibbonShader` | GPU shader for the ribbons, their glow, the faint nebula and the sparks |
+| `voice/VoiceWaveform` | One ribbon per voice band and one for the whole voice, with a moving pulse during transcription |
+| `voice/RibbonShader` | GPU shader for the ribbons and the sky behind them: deep space in dark mode, a sunrise in light mode |
 | `voice/WhisperTranscriber` | Coroutine and JNI boundary, native job ownership |
 | `cpp/` | Pinned whisper.cpp build and JNI adapter |
 

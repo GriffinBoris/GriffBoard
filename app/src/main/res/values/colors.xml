@@ -2,7 +2,7 @@
     <color name="dictation_surface">#FFFFFF</color>
     <color name="dictation_outline">#D9DCE3</color>
     <color name="dictation_ink">#17191D</color>
-    <color name="dictation_muted">#646871</color>
+    <color name="dictation_on_sky">#D9FFFFFF</color>
     <color name="dictation_action">#2362E8</color>
     <color name="dictation_on_action">#FFFFFF</color>
     <color name="ribbon_body_from">#A274FF</color>
@@ -11,4 +11,6 @@
     <color name="ribbon_vowel_to">#8E7BFF</color>
     <color name="ribbon_consonant_from">#2ED3B0</color>
     <color name="ribbon_consonant_to">#48B8FF</color>
+    <color name="ribbon_whole_from">#FF8F1F</color>
+    <color name="ribbon_whole_to">#FFC74D</color>
 </resources>

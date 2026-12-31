@@ -48,7 +48,7 @@ class FloatingMicrophone(
     cancel: () -> Unit,
     keyboardChanged: (visible: Boolean) -> Unit,
 ) : FrameLayout(context) {
-    /** Capsule width, space reserved right of the ribbon, action button scale, and control opacities. */
+    /** Capsule width, space reserved right of the ribbons, action button scale, and control opacities. */
     private class Shape(val width: Float, val tail: Float, val action: Float, val controls: Float, val timer: Float) {
         fun towards(target: Shape, fraction: Float) = Shape(
             // The closing spring must not squeeze the capsule narrower than its button.
@@ -102,7 +102,7 @@ class FloatingMicrophone(
     init {
         setWillNotDraw(false)
         val right = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        addView(waveform, LayoutParams(0, size, right))
+        addView(waveform, LayoutParams(size, size, right))
         addView(timer, LayoutParams(-2, -2, right).apply { rightMargin = size + context.dp(TIMER_GAP_DP) })
         addView(dismiss, LayoutParams(context.dp(DISMISS_WIDTH_DP), size, right))
         addView(action, LayoutParams(size, size, right))
@@ -161,9 +161,9 @@ class FloatingMicrophone(
         action.background = RippleDrawable(ColorStateList.valueOf(onAction and 0x40FFFFFF),
             InsetDrawable(circle, context.dp(5)), null)
         action.setColorFilter(onAction)
-        val muted = context.getColor(R.color.dictation_muted)
-        dismiss.background = RippleDrawable(ColorStateList.valueOf(muted and 0x40FFFFFF), null, null)
-        dismiss.setColorFilter(muted)
+        val onSky = context.getColor(R.color.dictation_on_sky)
+        dismiss.background = RippleDrawable(ColorStateList.valueOf(onSky and 0x40FFFFFF), null, null)
+        dismiss.setColorFilter(onSky)
         timer.setTextColor(context.getColor(R.color.dictation_ink))
         invalidate()
     }
@@ -180,10 +180,10 @@ class FloatingMicrophone(
     private fun shapeFor(state: VoiceController.State): Shape {
         val available = windows.currentWindowMetrics.bounds.width() - 2 * margin
         return when (state) {
-            VoiceController.State.IDLE -> Shape(size.toFloat(), context.dp(12).toFloat(), 1f, 0f, 0f)
+            VoiceController.State.IDLE -> Shape(size.toFloat(), context.dp(RIBBON_END_DP).toFloat(), 1f, 0f, 0f)
             VoiceController.State.RECORDING -> Shape(minOf(context.dp(280), available).toFloat(),
-                size + ceil(timer.paint.measureText(timer.text.toString())) + 2 * context.dp(TIMER_GAP_DP), 1f, 1f, 1f)
-            else -> Shape(minOf(context.dp(204), available).toFloat(), context.dp(16).toFloat(), 0f, 1f, 0f)
+                size + ceil(timer.paint.measureText(timer.text.toString())), 1f, 1f, 1f)
+            else -> Shape(minOf(context.dp(204), available).toFloat(), context.dp(RIBBON_END_DP).toFloat(), 0f, 1f, 0f)
         }
     }
 
@@ -216,12 +216,11 @@ class FloatingMicrophone(
         shape = value
         // Controls appear only once the capsule is wide enough to hold them side by side.
         fun fade(amount: Float) = ((amount - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        waveform.updateLayoutParams<LayoutParams> {
-            width = (value.width - value.tail - context.dp(RIBBON_START_DP)).toInt().coerceAtLeast(0)
-            rightMargin = value.tail.toInt()
-        }
-        waveform.alpha = fade(value.controls)
-        dismiss.alpha = waveform.alpha
+        waveform.updateLayoutParams { width = ceil(value.width).toInt() }
+        waveform.tail = value.tail
+        // The sky fills the capsule, so it must arrive first. Otherwise a blank capsule flashes by.
+        waveform.alpha = (value.controls * 4).coerceIn(0f, 1f)
+        dismiss.alpha = fade(value.controls)
         dismiss.translationX = context.dp(DISMISS_WIDTH_DP) - value.width
         timer.alpha = fade(value.timer)
         action.scaleX = value.action.coerceAtLeast(0f)
@@ -366,7 +365,7 @@ class FloatingMicrophone(
         // Apps can draw a 48 dp toolbar above the keyboard, outside the IME insets.
         const val KEYBOARD_GAP_DP = 48 + 8
         private const val DISMISS_WIDTH_DP = 48
-        private const val RIBBON_START_DP = 46
+        private const val RIBBON_END_DP = 10
         private const val TIMER_GAP_DP = 8
     }
 }
