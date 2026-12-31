@@ -28,7 +28,7 @@ class AudioCaptureInstrumentedTest {
                     var elapsed = 0
                     val audio = recorder.record { progress ->
                         assertTrue(progress.seconds >= elapsed)
-                        assertTrue(progress.waveform.all { it in -1f..1f })
+                        assertTrue(progress.levels.all { it in 0f..1f })
                         elapsed = progress.seconds
                         if (elapsed >= 31) recorder.stop()
                     }

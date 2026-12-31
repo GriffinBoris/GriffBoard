@@ -23,7 +23,7 @@ The Accessibility service connects to the active editor without retrieving scree
 2. Tap the floating microphone and speak.
 3. Tap **✓** to finish. Whisper transcribes the recording locally and inserts the result in the original field.
 
-Drag the microphone up or down along the right edge. GriffBoard remembers its height above the keyboard. When you tap it, the microphone stretches into a capsule and **✓** takes its place. The ribbon swells as you speak and flattens when you pause. After you tap **✓**, the ribbon keeps moving while Whisper works, then closes into a checkmark when the text is inserted. Tap **×** to cancel at any time. There is no fixed recording limit. Longer recordings use more memory.
+Drag the microphone up or down along the right edge. GriffBoard remembers its height above the keyboard. When you tap it, the microphone stretches into a capsule and **✓** takes its place. Three ribbons follow different parts of your voice: the low body (violet), vowels (blue) and crisp consonants (teal). They adjust to how loudly you speak and flatten when you pause. After you tap **✓**, the ribbons keep moving while Whisper works, then close into a checkmark when the text is inserted. Tap **×** to cancel at any time. There is no fixed recording limit. Longer recordings use more memory.
 
 The mic stays hidden in password, number, date and phone fields, and when the on-screen keyboard closes. Switching fields or apps, moving the cursor, locking the phone or dismissing the keyboard cancels floating dictation. Custom editors may not expose an Android text connection.
 

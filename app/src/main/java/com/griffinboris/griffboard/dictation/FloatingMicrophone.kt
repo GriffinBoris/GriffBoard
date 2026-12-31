@@ -341,10 +341,12 @@ class FloatingMicrophone(
 
     fun progress(value: RecordingProgress) {
         val text = "${value.seconds / 60}:${(value.seconds % 60).toString().padStart(2, '0')}"
-        val widened = text.length != timer.text.length
-        timer.text = text
-        if (widened) morphTo(shapeFor(state))
-        waveform.addSamples(value.waveform)
+        if (timer.text.toString() != text) {
+            val widened = text.length != timer.text.length
+            timer.text = text
+            if (widened) morphTo(shapeFor(state))
+        }
+        waveform.follow(value.levels)
     }
 
     override fun onDetachedFromWindow() {

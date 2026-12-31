@@ -218,9 +218,7 @@ class DictationInstrumentedTest {
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
                     bubble = FloatingMicrophone(service, windows, params, start = {
                         bubble.state(VoiceController.State.RECORDING)
-                        val peaks = floatArrayOf(.02f, .08f, .16f, .09f, .03f, .01f, .07f, .21f, .11f, .05f)
-                        val envelope = FloatArray(512) { peaks[(it / 16) % peaks.size] * if (it % 2 == 0) -1f else 1f }
-                        bubble.progress(RecordingProgress(8, envelope))
+                        bubble.progress(RecordingProgress(8, floatArrayOf(0.8f, 0.9f, 0.6f)))
                     }, finish = { bubble.state(VoiceController.State.TRANSCRIBING) },
                         cancel = { bubble.state(VoiceController.State.IDLE) }, keyboardHidden = {})
                     val field = EditText(activity)

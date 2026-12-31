@@ -10,9 +10,10 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `dictation/DictationPanel` | Manual recording and explicit Copy for other launch routes |
 | `models/` | Immutable catalog, private storage and verified WorkManager downloads |
 | `voice/VoiceController` | Recording, transcription, cancellation and cleanup |
-| `voice/AudioCapture` | 16 kHz mono PCM capture, elapsed time and signed waveform peaks |
+| `voice/AudioCapture` | 16 kHz mono PCM capture, elapsed time and voice band levels |
+| `voice/VoiceBands` | Splits speech into three pitch bands, scaled to the speaker and background noise |
 | `voice/PcmRecording` | In-memory PCM chunks and conversion for Whisper |
-| `voice/VoiceWaveform` | Ribbon that follows speech level and animates during transcription |
+| `voice/VoiceWaveform` | One ribbon per voice band, with a moving pulse during transcription |
 | `voice/WhisperTranscriber` | Coroutine and JNI boundary, native job ownership |
 | `cpp/` | Pinned whisper.cpp build and JNI adapter |
 

@@ -96,8 +96,9 @@ class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, co
         }
     }
     fun progress(value: RecordingProgress) {
-        title.text = "Recording · ${value.seconds}s"
-        waveform.addSamples(value.waveform)
+        val text = "Recording · ${value.seconds}s"
+        if (title.text.toString() != text) title.text = text
+        waveform.follow(value.levels)
     }
     fun result(text: String, inserted: Boolean) {
         hasResult = true

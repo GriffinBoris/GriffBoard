@@ -8,7 +8,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-data class RecordingProgress(val seconds: Int, val waveform: FloatArray)
+/** [levels] holds one value from 0 to 1 for each of the [VoiceBands]. */
+data class RecordingProgress(val seconds: Int, val levels: FloatArray)
 
 interface VoiceRecorder {
     suspend fun record(onProgress: suspend (RecordingProgress) -> Unit): FloatArray

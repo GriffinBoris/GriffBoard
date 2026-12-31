@@ -26,7 +26,7 @@ Recording tests that require a selected model skip without one. The insertion te
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
 - Press a volume key while recording. Confirm the timer keeps advancing while the volume panel appears and disappears. Switch to another field and confirm dictation stops with an explanation.
 - Cancel recording and transcription separately. Switch fields, move the cursor, switch apps and lock the phone during each operation.
-- Try a recording longer than 30 seconds. Check the timer and ribbon in light and dark mode. The ribbon should swell with speech and flatten in pauses. Tap **✓** and check that the ribbon keeps moving, the timer disappears and **×** can still cancel.
+- Try a recording longer than 30 seconds. Check the timer and ribbon in light and dark mode. Hum to move the violet ribbon, hold “ah” for blue and “sss” for teal. All three should flatten in pauses, including with a fan or traffic nearby. Tap **✓** and check that the ribbons keep moving, the timer disappears and **×** can still cancel.
 - Check that **✓** appears where the mic was, and that the capsule closes into a checkmark after the text is inserted.
 - With touch vibration on, check for a light vibration on the mic, a firmer one on **✓**, and a distinct one when dictation stops unexpectedly.
 - Test the shortcut panel, including explicit Copy in an unsupported editor and the Samsung side-button assignment.
@@ -35,6 +35,8 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For the 0.5.5 voice-band ribbons, 23 JVM tests and Android lint passed. The unit tests use pure tones, silence, and steady hiss to check that each ribbon follows its own pitch range. On the Android 16 emulator, the ribbon test passed three times in a row, and the capsule test passed in dark mode and with animations off. The remaining device tests passed with a placeholder model, except the two that need Tiny English, which were skipped. Recorded speech played through the dictation service moved the ribbons separately and flattened them in pauses. A live voice through a phone microphone, real transcription, and Samsung Keyboard were not checked for this change.
 
 For 0.5.4, a screen recording on the Android 16 emulator exposed three animation defects, which were fixed: the window slid from its old left edge after a resize, the controls overlapped as the capsule opened, and the closing spring clipped the button. The capsule test then passed four consecutive runs in each theme, and once with system animations off. It checks that **✓** and the mic share the same position, and that the window shrinks to the capsule in every state. The 20 JVM tests and the eight device tests that need no model passed. The field microphone and panel tests also passed with real microphone capture, using a zero-filled placeholder in place of a downloaded model. Two tests that require Tiny English were skipped, so this run did not test real transcription or the insertion checkmark after a real dictation. Android 13 has no public option to disable the window slide and was not tested.
 
