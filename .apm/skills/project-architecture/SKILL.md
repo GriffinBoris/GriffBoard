@@ -40,6 +40,7 @@ GriffBoard is a single-module Kotlin Android dictation app with local Whisper in
 ## Verified Android Behaviors
 
 - Keep the mic window attached while an eligible editor has focus. When the keyboard hides, make the overlay transparent and non-touchable. An invisible root missed keyboard inset updates on the API 36 emulator.
+- Place the mic fresh each time the keyboard appears. A drag lasts only until that keyboard hides; a saved height carried one drag into every keyboard and app.
 - Resize an animated overlay window once per transition and move the capsule inside it. Shrink the window when the animation settles, because its transparent area blocks touches. On Android 14+, call `setCanPlayMoveAnimation(false)`; otherwise a right-anchored window slides from its old left edge after each resize.
 - Ignore delayed window events from before the tap and events from the current keyboard. Gboard can announce its window during foreground startup while the original editor still has focus.
 

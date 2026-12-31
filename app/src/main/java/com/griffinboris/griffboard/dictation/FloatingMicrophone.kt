@@ -27,7 +27,6 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.core.animation.doOnEnd
-import androidx.core.content.edit
 import androidx.core.view.isInvisible
 import androidx.core.view.updateLayoutParams
 import com.griffinboris.griffboard.R
@@ -88,8 +87,7 @@ class FloatingMicrophone(
         style = Paint.Style.STROKE
         strokeWidth = context.dp(1).toFloat()
     }
-    private val preferences = context.getSharedPreferences("bubblePosition", Context.MODE_PRIVATE)
-    private var bottom = preferences.getInt("bottom", keyboardGap)
+    private var bottom = keyboardGap
     private var state = VoiceController.State.IDLE
     private var icon = 0
     private var inserted = false
@@ -135,7 +133,8 @@ class FloatingMicrophone(
                 importantForAccessibility = if (visible) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 position.flags = if (visible) position.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                     else position.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                if (!visible) keyboardHidden()
+                // A drag lasts only while this keyboard is open. The next one may differ in height or belong to another app.
+                if (visible) bottom = keyboardGap else keyboardHidden()
                 place()
             }
             insets
@@ -292,10 +291,7 @@ class FloatingMicrophone(
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!moved) view.performClick()
-                    else if (state == VoiceController.State.IDLE) {
-                        bottom = position.y
-                        preferences.edit { putInt("bottom", bottom) }
-                    }
+                    else if (state == VoiceController.State.IDLE) bottom = position.y
                 MotionEvent.ACTION_CANCEL -> {
                     bottom = originY
                     place()

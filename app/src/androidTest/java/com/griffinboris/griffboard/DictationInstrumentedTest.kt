@@ -204,10 +204,7 @@ class DictationInstrumentedTest {
         val preferences = DictationPreferences(context)
         val original = preferences.floating
         val mic = "Start dictation. Drag up or down to move."
-        val position = context.getSharedPreferences("bubblePosition", 0)
-        val savedBottom = position.all["bottom"] as Int?
         try {
-            position.edit().remove("bottom").commit()
             preferences.floating = false
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
                 lateinit var bubble: FloatingMicrophone
@@ -277,20 +274,18 @@ class DictationInstrumentedTest {
                     val x = microphone.centerX()
                     val y = microphone.centerY()
                     shell("input touchscreen swipe $x $y ${x - service.dp(64)} ${y - service.dp(40)} 600")
-                    await { position.contains("bottom") }
-                    instrumentation.runOnMainSync {
-                        val coordinates = IntArray(2)
-                        bubble.getLocationOnScreen(coordinates)
-                        assertEquals("The mic stays on the right", microphone.left, coordinates[0])
-                        assertTrue("The mic moves up", coordinates[1] < microphone.top)
-                    }
+                    await { bounds(mic).top < microphone.top }
+                    staysOnTheRight(mic)
+                    scenario.onActivity { it.window.insetsController!!.hide(WindowInsets.Type.ime()) }
+                    await { !bubble.keyboardVisible }
+                    scenario.onActivity { it.window.insetsController!!.show(WindowInsets.Type.ime()) }
+                    // The next keyboard gets a fresh position instead of the dragged one.
+                    await { bubble.keyboardVisible && bounds(mic) == microphone }
                 } finally {
                     instrumentation.runOnMainSync { windows.removeView(bubble) }
                 }
             }
         } finally {
-            if (savedBottom == null) position.edit().remove("bottom").commit()
-            else position.edit().putInt("bottom", savedBottom).commit()
             preferences.floating = original
             instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
         }
@@ -303,11 +298,7 @@ class DictationInstrumentedTest {
         val original = preferences.floating
         val microphone = "Start dictation. Drag up or down to move."
         val done = "Done. Insert dictation"
-        val position = context.getSharedPreferences("bubblePosition", 0)
-        val savedBottom = position.all["bottom"] as Int?
         try {
-            // Earlier releases allowed a drag all the way down to the keyboard edge.
-            position.edit().putInt("bottom", 0).commit()
             preferences.floating = true
             ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
                 lateinit var first: EditText
@@ -375,8 +366,6 @@ class DictationInstrumentedTest {
                 }
             }
         } finally {
-            if (savedBottom == null) position.edit().remove("bottom").commit()
-            else position.edit().putInt("bottom", savedBottom).commit()
             preferences.floating = original
             instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
         }

@@ -20,8 +20,8 @@ Recording tests that require a selected model skip without one. The insertion te
 ## Physical phone checklist
 
 - Try portrait, landscape, large text, light and dark themes, and the keyboard you use every day.
-- Focus a messaging field and drag the mic diagonally. Check that it moves vertically along the right edge and returns at the saved height when the keyboard reopens.
-- Drag the mic down to the keyboard, then change the docked keyboard height. With enough room, the mic and recording bar should leave 56 dp above the keyboard for an app toolbar. Check that a higher saved position still works.
+- Focus a messaging field and drag the mic diagonally. Check that it moves vertically along the right edge and stays there while the keyboard is open. Close and reopen the keyboard, then try another app. The mic should return to just above the keyboard each time.
+- Drag the mic down to the keyboard, then change the docked keyboard height. With enough room, the mic and recording bar should leave 56 dp above the keyboard for an app toolbar.
 - Check that the mic stays hidden in phone, number, date and password fields.
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
 - Press a volume key while recording. Confirm the timer keeps advancing while the volume panel appears and disappears. Switch to another field and confirm dictation stops with an explanation.
@@ -35,6 +35,8 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For 0.5.6 fresh placement, the Android 16 emulator reproduced the old behavior: one drag saved a height that every later keyboard reused. After the change, the mic returned to 147 pixels (56 dp) above Gboard when the keyboard reopened after two different drags, when another app opened its keyboard, and in landscape. JVM tests and Android lint passed. Of the 12 device tests, 10 passed and the two that need Tiny English were skipped. Samsung Keyboard and floating keyboards were not checked.
 
 For the 0.5.5 voice-band ribbons, 23 JVM tests and Android lint passed. The unit tests use pure tones, silence, and steady hiss to check that each ribbon follows its own pitch range. On the Android 16 emulator, the ribbon test passed three times in a row, and the capsule test passed in dark mode and with animations off. The remaining device tests passed with a placeholder model, except the two that need Tiny English, which were skipped. Recorded speech played through the dictation service moved the ribbons separately and flattened them in pauses. A live voice through a phone microphone, real transcription, and Samsung Keyboard were not checked for this change.
 
