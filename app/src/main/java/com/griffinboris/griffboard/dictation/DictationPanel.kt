@@ -8,7 +8,6 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.google.android.material.color.MaterialColors
-import com.griffinboris.griffboard.R
 import com.griffinboris.griffboard.voice.VoiceWaveform
 import com.griffinboris.griffboard.settings.SettingsViews
 import com.griffinboris.griffboard.settings.dp
@@ -49,10 +48,7 @@ class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, co
             topMargin = context.dp(8)
             bottomMargin = context.dp(8)
         })
-        waveform.background = GradientDrawable().apply {
-            setColor(context.getColor(R.color.dictation_surface))
-            cornerRadius = context.dp(16).toFloat()
-        }
+        waveform.background = GradientDrawable().apply { cornerRadius = context.dp(16).toFloat() }
         waveform.clipToOutline = true
         waveform.setOnClickListener { action() }
         waveform.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE

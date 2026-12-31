@@ -1,9 +1,4 @@
 <resources>
-    <color name="dictation_surface">#212329</color>
-    <color name="dictation_outline">#40434C</color>
-    <color name="dictation_ink">#ECEEF2</color>
-    <color name="dictation_action">#5B8DFF</color>
-    <color name="dictation_on_action">#0C1730</color>
     <color name="ribbon_body_from">#7A3DFF</color>
     <color name="ribbon_body_to">#FF5FC4</color>
     <color name="ribbon_vowel_from">#2F7BFF</color>

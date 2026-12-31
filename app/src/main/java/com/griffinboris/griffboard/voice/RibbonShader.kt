@@ -2,8 +2,9 @@ package com.griffinboris.griffboard.voice
 
 /**
  * Draws the whole recording capsule in one GPU pass: four soft ribbons over a drifting river of stardust.
- * On the dark capsule everything gives off light. The light capsule is a sunrise, with starry night at the left
- * and warm sunlight at the right, so the same dust and ribbons glow on one side and tint the light on the other.
+ * The light comes from the sun on the cancel button at the left. In the dark theme everything gives off light and the sun
+ * warms the dust near it. In the light theme warm sunlight fades into starry night at the right, so the same dust and
+ * ribbons tint the light on one side and glow on the other. It needs the functions in [cloudShader].
  */
 internal const val RIBBON_SHADER = """
 uniform vec2 size;
@@ -27,23 +28,6 @@ uniform vec3 wholeFrom;
 uniform vec3 wholeTo;
 
 const float TURN = 6.2831853;
-
-float random(float seed) { return fract(sin(seed * 127.1) * 43758.5453); }
-
-float noise(vec2 point) {
-    vec2 cell = floor(point);
-    vec2 inside = fract(point);
-    inside = inside * inside * (3.0 - 2.0 * inside);
-    float corner = cell.x + cell.y * 57.0;
-    return mix(mix(random(corner), random(corner + 1.0), inside.x),
-        mix(random(corner + 57.0), random(corner + 58.0), inside.x), inside.y);
-}
-
-// Three layers of noise. Turning the largest one hides the square grid behind it.
-float cloud(vec2 place) {
-    return 0.55 * noise(vec2(0.8 * place.x - 0.6 * place.y, 0.6 * place.x + 0.8 * place.y) + 60.0)
-        + 0.29 * noise(place * 2.1 + 17.0) + 0.16 * noise(place * 4.3 + 91.0);
-}
 
 // 1 while recording. While transcribing, a bump that travels along the capsule.
 float swell(float across, float band) {
@@ -135,8 +119,10 @@ vec4 main(vec2 point) {
     light += pigment(vec3(0.85, 0.88, 1.0)) * step(0.6, random(seed + 14.0)) * (0.4 + 0.25 * sin(time * 0.8 + seed))
         * stroke(length(place - star), 0.4);
 
-    // Keep the controls at both ends readable.
-    light *= 1.0 - 0.72 * smoothstep(0.2, 0.09, across) - 0.72 * smoothstep(end - 0.1, end + 0.02, across);
+    // Keep the timer at the right readable, and let the sun outshine the dust around it.
+    light *= 1.0 - 0.72 * smoothstep(end - 0.1, end + 0.02, across);
+    float sun = length(place - vec2(28.0, 0.0));
+    light *= 1.0 - 0.75 * exp(-sun * sun / 1800.0);
 
     // One ribbon per voice band. The fourth follows the whole voice: slow and wide, it drifts against the others and weaves through them.
     float weave = place.y - 0.6 * course;
@@ -153,12 +139,14 @@ vec4 main(vec2 point) {
     light *= 0.2 + 0.8 * exp(-2.2 * max(ribbons.r, max(ribbons.g, ribbons.b)));
 
     if (dark > 0.5) {
+        float sunlight = exp(-sun / 26.0);
+        light = light * (1.0 - 0.5 * sunlight) + mix(vec3(1.0, 0.42, 0.2), vec3(1.0, 0.72, 0.36), sunlight) * sunlight * (0.55 + 1.1 * dust);
         vec3 glow = 1.0 - exp(-ribbons - light);
-        return vec4(glow, max(glow.r, max(glow.g, glow.b)));
+        return vec4(glow + vec3(0.13, 0.137, 0.16) * (1.0 - max(glow.r, max(glow.g, glow.b))), 1.0);
     }
 
-    // One source of sunlight fades into night over a long distance. The clouds bend the fade.
-    vec3 sky = dawn((across - 0.05) * 1.32 + place.y * 0.0045 + 0.3 * (dust - 0.5) + 0.22 * bend.x + 0.08 * voice);
+    // The sunlight fades into night over a long distance. The clouds bend the fade.
+    vec3 sky = dawn((0.87 - across) * 1.3 + place.y * 0.0045 + 0.3 * (dust - 0.5) + 0.22 * bend.x + 0.08 * voice);
     vec2 night = place + vec2(time * 0.8, 0.0) + 400.0;
     vec2 tile = floor(night / 11.0);
     float speck = mod(tile.x, 89.0) + tile.y * 97.0;

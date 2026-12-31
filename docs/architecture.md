@@ -7,6 +7,7 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `settings/` | Dictation setup, test field, model selection, language and optional shortcuts |
 | `dictation/DictationAccessibilityService` | Editor session, microphone foreground status and overlay ownership |
 | `dictation/FloatingMicrophone` | Draggable field microphone, keyboard visibility and compact recording controls |
+| `dictation/OrbDrawable` | GPU shader for the round buttons: a star for the microphone and **✓**, a sun for **×** |
 | `dictation/DictationPanel` | Manual recording and explicit Copy for other launch routes |
 | `models/` | Immutable catalog, private storage and verified WorkManager downloads |
 | `voice/VoiceController` | Recording, transcription, cancellation and cleanup |
@@ -14,7 +15,8 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `voice/VoiceBands` | Splits speech into three pitch bands, scaled to the speaker and background noise |
 | `voice/PcmRecording` | In-memory PCM chunks and conversion for Whisper |
 | `voice/VoiceWaveform` | One ribbon per voice band and one for the whole voice, with a moving pulse during transcription |
-| `voice/RibbonShader` | GPU shader for the ribbons and the sky behind them: deep space in dark mode, a sunrise in light mode |
+| `voice/RibbonShader` | GPU shader for the ribbons and the sky behind them, lit from the left where the sun button sits |
+| `voice/CloudNoise` | Noise functions and the random table that both shaders share |
 | `voice/WhisperTranscriber` | Coroutine and JNI boundary, native job ownership |
 | `cpp/` | Pinned whisper.cpp build and JNI adapter |
 

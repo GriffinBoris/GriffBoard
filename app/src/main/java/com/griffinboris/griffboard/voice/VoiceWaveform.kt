@@ -7,18 +7,17 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RuntimeShader
 import android.view.View
 import android.view.animation.AnimationUtils
 import com.griffinboris.griffboard.R
 
 /**
- * One ribbon per voice band and one for the whole voice, over a drifting night or sunrise sky.
+ * One ribbon per voice band and one for the whole voice, over a drifting sky that is opaque in both themes.
  * Each ribbon swells with its own part of speech; a shared pulse runs while Whisper works.
  */
 @SuppressLint("ViewConstructor") // Created by the dictation overlay, never inflated from XML.
 class VoiceWaveform(context: Context) : View(context) {
-    private val shader = RuntimeShader(RIBBON_SHADER)
+    private val shader = cloudShader(RIBBON_SHADER)
     private val paint = Paint().apply { shader = this@VoiceWaveform.shader }
     private var state = VoiceController.State.IDLE
     private val voice = FloatArray(VoiceBands.COUNT)
@@ -29,6 +28,8 @@ class VoiceWaveform(context: Context) : View(context) {
     private var lastFrame = 0L
     /** Pixels at the right that the ribbons leave free for controls. The sky still fills them. */
     var tail = 0f
+    /** Receives the seconds on the animation clock, once per frame. */
+    var onFrame: (Float) -> Unit = {}
     private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000
         repeatCount = ValueAnimator.INFINITE
@@ -85,6 +86,7 @@ class VoiceWaveform(context: Context) : View(context) {
         }
         pulse = (pulse + seconds * 0.55f) % 1f
         time += seconds
+        onFrame(time)
     }
 
     override fun onDraw(canvas: Canvas) {

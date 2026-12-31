@@ -63,13 +63,13 @@ class VoiceFeedbackInstrumentedTest {
         }
     }
 
-    @Test fun lightCapsuleRunsFromNightToSunlight() = withWaveform(night = false) {
+    @Test fun lightCapsuleRunsFromSunlightToNight() = withWaveform(night = false) {
         val picture = frame()
         val edge = picture.width / 10
-        val night = brightness(picture, 0 until edge)
-        val sunlight = brightness(picture, picture.width - edge until picture.width)
-        assertTrue("The left edge should be night behind the white X, but its brightness is $night", night < 130)
-        assertTrue("The right edge should be sunlight behind the dark timer, but its brightness is $sunlight", sunlight > 230)
+        val sunlight = brightness(picture, 0 until edge)
+        val night = brightness(picture, picture.width - edge until picture.width)
+        assertTrue("The left edge should be sunlight around the sun, but its brightness is $sunlight", sunlight > 230)
+        assertTrue("The right edge should be night behind the white timer, but its brightness is $night", night < 130)
     }
 
     private fun withWaveform(night: Boolean, block: () -> Unit) {
@@ -80,7 +80,6 @@ class VoiceFeedbackInstrumentedTest {
                 }
                 window = activity.window
                 waveform = VoiceWaveform(activity.createConfigurationContext(theme))
-                waveform.setBackgroundColor(Color.BLACK)
                 activity.setContentView(waveform, ViewGroup.LayoutParams(activity.dp(200), activity.dp(50)))
             }
             instrumentation.waitForIdleSync()
