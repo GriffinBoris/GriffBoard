@@ -80,7 +80,7 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(setupCard)
 
         content.addView(ui.section("Try dictation"))
-        content.addView(ui.label("Tap the mic to speak. Tap ✓ to insert text or × to cancel. Drag the mic to move it.", 14f))
+        content.addView(ui.label("Tap the mic to speak. Tap ✓ to insert text or × to cancel. Drag the mic up or down to move it.", 14f))
         content.addView(ui.card(EditText(this).apply {
             hint = "Tap here to open your keyboard"
             contentDescription = "Dictation test field"

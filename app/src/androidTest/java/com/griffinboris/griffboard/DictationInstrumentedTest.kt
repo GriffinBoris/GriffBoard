@@ -6,10 +6,12 @@ import android.app.UiAutomation
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -17,15 +19,20 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.allViews
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.griffinboris.griffboard.dictation.DictationAccessibilityService
 import com.griffinboris.griffboard.dictation.DictationPreferences
 import com.griffinboris.griffboard.dictation.DictationShortcuts
+import com.griffinboris.griffboard.dictation.FloatingMicrophone
 import com.griffinboris.griffboard.models.ModelStore
 import com.griffinboris.griffboard.settings.SettingsActivity
 import com.griffinboris.griffboard.settings.dp
+import com.griffinboris.griffboard.voice.RecordingProgress
+import com.griffinboris.griffboard.voice.VoiceController
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
@@ -167,14 +174,14 @@ class DictationInstrumentedTest {
                     field.requestFocus()
                     activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
                 }
-                val mic = "Start dictation. Drag to move."
+                val mic = "Start dictation. Drag up or down to move."
                 await { node(mic) != null }
                 click(mic)
                 await { node("Done. Insert dictation") != null }
                 announceWindow("com.android.systemui", fullScreen = false)
                 assertNotNull(node("Done. Insert dictation"))
                 click("Done. Insert dictation")
-                await { node("Transcribing…") != null }
+                await { node("Transcribing dictation") != null }
                 await(60_000) { node(mic) != null }
                 scenario.onActivity {
                     val text = field.text.toString().lowercase()
@@ -191,12 +198,82 @@ class DictationInstrumentedTest {
         }
     }
 
+    @Test fun floatingWaveformExpandsDuringTranscriptionAndCanBeCancelled() = withService {
+        val service = DictationAccessibilityService.active!!
+        val windows = service.getSystemService(WindowManager::class.java)
+        val preferences = DictationPreferences(context)
+        val original = preferences.floating
+        val mic = "Start dictation. Drag up or down to move."
+        val position = context.getSharedPreferences("bubblePosition", 0)
+        val savedBottom = position.all["bottom"] as Int?
+        try {
+            position.edit().remove("bottom").commit()
+            preferences.floating = false
+            ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                lateinit var bubble: FloatingMicrophone
+                scenario.onActivity { activity ->
+                    val size = service.dp(FloatingMicrophone.SIZE_DP)
+                    val params = WindowManager.LayoutParams(size, size,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+                    bubble = FloatingMicrophone(service, windows, params, start = {
+                        bubble.state(VoiceController.State.RECORDING)
+                        val peaks = floatArrayOf(.02f, .08f, .16f, .09f, .03f, .01f, .07f, .21f, .11f, .05f)
+                        val envelope = FloatArray(512) { peaks[(it / 16) % peaks.size] * if (it % 2 == 0) -1f else 1f }
+                        bubble.progress(RecordingProgress(8, envelope))
+                    }, finish = { bubble.state(VoiceController.State.TRANSCRIBING) },
+                        cancel = { bubble.state(VoiceController.State.IDLE) }, keyboardHidden = {})
+                    val field = EditText(activity)
+                    activity.setContentView(field)
+                    field.requestFocus()
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+                    windows.addView(bubble, params)
+                }
+                try {
+                    await { node(mic) != null }
+                    saveScreenshot("waveform-mic.png")
+                    click(mic)
+                    await { node("0:08") != null }
+                    saveScreenshot("waveform-recording.png")
+                    click("Done. Insert dictation")
+                    await { node("Transcribing dictation") != null }
+                    instrumentation.runOnMainSync {
+                        assertFalse(bubble.allViews.any { it.isShown && it is TextView })
+                        assertFalse(bubble.allViews.any { it.isShown && it.contentDescription == "Done. Insert dictation" })
+                    }
+                    saveScreenshot("waveform-loading.png")
+                    click("Cancel dictation")
+                    await { node(mic) != null }
+                    automation.waitForIdle(300, 5000)
+                    val before = Rect().also { node(mic)!!.getBoundsInScreen(it) }
+                    val x = before.centerX()
+                    val y = before.centerY()
+                    shell("input touchscreen swipe $x $y ${x - service.dp(64)} ${y - service.dp(40)} 600")
+                    await { position.contains("bottom") }
+                    instrumentation.runOnMainSync {
+                        val coordinates = IntArray(2)
+                        bubble.getLocationOnScreen(coordinates)
+                        assertEquals("The mic stays on the right", before.left, coordinates[0])
+                        assertTrue("The mic moves up", coordinates[1] < before.top)
+                    }
+                } finally {
+                    instrumentation.runOnMainSync { windows.removeView(bubble) }
+                }
+            }
+        } finally {
+            if (savedBottom == null) position.edit().remove("bottom").commit()
+            else position.edit().putInt("bottom", savedBottom).commit()
+            preferences.floating = original
+            instrumentation.runOnMainSync { DictationShortcuts.sync(context) }
+        }
+    }
+
     @Test fun fieldMicFollowsKeyboardStartsInOneTapAndCancelsOnChange() = withService {
         assumeNotNull(ModelStore(context).selected())
         shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}")
         val preferences = DictationPreferences(context)
         val original = preferences.floating
-        val microphone = "Start dictation. Drag to move."
+        val microphone = "Start dictation. Drag up or down to move."
         val done = "Done. Insert dictation"
         val position = context.getSharedPreferences("bubblePosition", 0)
         val savedBottom = position.all["bottom"] as Int?

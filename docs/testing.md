@@ -20,19 +20,21 @@ Recording tests that require a selected model skip without one. The insertion te
 ## Physical phone checklist
 
 - Try portrait, landscape, large text, light and dark themes, and the keyboard you use every day.
-- Focus a messaging field, drag the mic and dismiss the keyboard. Reopen the keyboard and confirm the mic returns at its saved position.
+- Focus a messaging field and drag the mic diagonally. Check that it moves vertically along the right edge and returns at the saved height when the keyboard reopens.
 - Drag the mic down to the keyboard, then change the docked keyboard height. With enough room, the mic and recording bar should leave 56 dp above the keyboard for an app toolbar. Check that a higher saved position still works.
 - Check that the mic stays hidden in phone, number, date and password fields.
 - Record a sentence and tap the checkmark. Confirm the original field receives the text only once.
 - Press a volume key while recording. Confirm the timer keeps advancing while the volume panel appears and disappears. Switch to another field and confirm dictation stops with an explanation.
 - Cancel recording and transcription separately. Switch fields, move the cursor, switch apps and lock the phone during each operation.
-- Try a recording longer than 30 seconds. Check the timer and waveform.
+- Try a recording longer than 30 seconds. Check the timer and waveform in light and dark mode. Tap **✓** and check that the waveform animates, the timer disappears and **×** can still cancel.
 - Test the shortcut panel, including explicit Copy in an unsupported editor and the Samsung side-button assignment.
 - Deny and restore microphone and Accessibility access. Confirm that disabling the floating microphone leaves the optional shortcuts available.
 - Cancel and retry a download. Select a model and switch to airplane mode before dictating.
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For 0.5.3, the Android 16 emulator showed the recording and loading controls in light and dark mode with synthetic waveform data. The tests checked bar height, motion through pauses, cancellation, and a diagonal drag that moved the mic vertically while keeping its right margin. The 20 JVM tests and eight device tests passed. Four device tests require a downloaded model and were skipped. This run did not test real transcription.
 
 For 0.5.2, the placement test started with a saved gap of zero and checked both controls against a 48 dp toolbar area. It failed on 0.5.1 and passed on 0.5.2. On the Android 16 emulator, resizing Gboard by 343 pixels kept the gap at 147 pixels (56 dp). This checks docked keyboards. A detached keyboard can report a zero bottom inset.
 
