@@ -3,8 +3,8 @@ package com.griffinboris.griffboard.voice
 /**
  * Draws the whole recording capsule in one GPU pass: four ribbons of stardust in front of a dark galaxy.
  * Left to right is time. The waves are as tall as each phrase was loud, and each word brightens them in the color of its
- * sound. Their dust spreads over the galaxy. While Whisper writes, the ribbons wait dim and light up as far as the text has
- * come. The galaxy fades to plain white or plain dark in a circle around each button.
+ * sound. Each word also throws dust off the ribbons and lights up the galaxy behind it. While Whisper writes, the ribbons
+ * wait dim and light up as far as the text has come. The galaxy fades to plain white or plain dark in a circle around each button.
  * It needs the functions in [cloudShader].
  */
 internal const val RIBBON_SHADER = """
@@ -114,6 +114,34 @@ vec4 main(vec2 point) {
     vec3 loud = mix(word, phrase, mix(0.45, 0.85, working));
     float ends = smoothstep(-0.1, 0.16, along) * (1.0 - smoothstep(0.84, 1.08, along));
     float middle = place.y - 13.5 * (0.5 - trailAt(along, 1.0).r) - 0.5 * course;
+    // Ribbon dust: smoke and fine grains in the color of the ribbon beside them, carried along with it.
+    vec2 stream = vec2(place.x + time * 9.0, middle * 1.5) / 24.0;
+    vec2 swirl = vec2(noise(stream * 1.4 + 450.0), noise(stream * 1.4 + 490.0)) - 0.5;
+    float smoke = cloud(stream + 1.6 * swirl + 530.0);
+    vec2 wind = stream * 1.7 + 2.4 * swirl + 610.0;
+    float veins = 1.0 - abs(2.0 * noise(wind) - 1.0);
+    float threads = 1.0 - abs(2.0 * noise(vec2(0.8 * wind.x - 0.6 * wind.y, 0.6 * wind.x + 0.8 * wind.y) * 2.3 + 60.0) - 1.0);
+    // Each word throws dust off the ribbons. The cloud curls, spreads and thins out while it drifts to the left.
+    float blown = along + 0.17 * swirl.x + 0.1 * (threads - 0.5);
+    // The smoke gives the dust ragged ends.
+    float ragged = along + 0.5 * (smoke - 0.5) + 0.35 * swirl.y;
+    vec3 thrown = mix(trailAt(blown, 0.0), trailAt(blown, 2.0), 0.5) * (1.0 - 0.9 * smoothstep(0.8, 1.08, ragged));
+    float stir = smoothstep(0.1, 0.9, 1.25 * dot(thrown, vec3(0.5, 0.45, 0.35)));
+    float age = (1.0 - clamp(along, 0.0, 1.0)) * (1.0 - working);
+    float grains = 0.0;
+    for (int layer = 0; layer < 3; layer++) {
+        float cellSize = layer == 0 ? 1.5 : layer == 1 ? 2.9 : 0.9;
+        vec2 speckle = vec2(place.x + time * (layer == 0 ? 8.0 : layer == 1 ? 11.0 : 6.0), place.y) + 300.0 * float(layer);
+        // Leaning the finest layer hides its rows.
+        if (layer == 2) speckle = vec2(0.86 * speckle.x - 0.5 * speckle.y, 0.5 * speckle.x + 0.86 * speckle.y);
+        vec2 box = floor(speckle / cellSize);
+        float id = mod(box.x, 113.0) + box.y * 127.0 + 900.0 + 71.0 * float(layer);
+        vec2 off = speckle - (box + 0.15 + 0.7 * vec2(random(id + 1.0), random(id + 2.0))) * cellSize;
+        float weight = random(id + 3.0);
+        grains += exp(-dot(off, off) / (layer == 0 ? 0.07 : layer == 1 ? 0.11 : 0.05))
+            * weight * weight * (layer == 2 ? 2.8 * stir * weight : 1.0);
+    }
+    float sand = mix(1.0, 0.55 + 1.5 * grains, stir);
     vec3 ribbons = vec3(0.0);
     vec3 shed = vec3(0.0);
     for (int index = 0; index < 4; index++) {
@@ -137,42 +165,33 @@ vec4 main(vec2 point) {
                 // Dust runs along each strand in long streaks, so the ribbon looks spun instead of painted.
                 float streak = noise(vec2(place.x * 0.1 + time * 2.5 + band * 31.0 + 9.0 * spread, gap * 0.55 + 90.0 + 13.0 * band));
                 float fleck = noise(vec2(place.x * 0.42 + time * 9.0 + band * 47.0, gap * 1.5 + 190.0 + 17.0 * band));
-                glow += (0.35 + 0.85 * streak + 0.75 * fleck * fleck) * (0.34 * exp(-gap * gap / 3.0) + 0.15 * exp(-gap * gap / 24.0));
+                glow += (0.35 + 0.85 * streak + 0.75 * fleck * fleck) * (0.34 * exp(-gap * gap / 3.0) + 0.15 * sand * exp(-gap * gap / 24.0));
             }
             ribbons += color * strength * ends * glow;
             nearest = min(nearest, abs(gap));
             tint += 0.25 * color;
         }
         // What the ribbon sheds: dense beside it, thinning out over the background.
-        shed += tint * strength * (0.75 * exp(-nearest / 5.0) + 0.45 * exp(-nearest / 12.0));
+        float given = 0.5 + 1.9 * min(dot(thrown, part), 1.0);
+        shed += tint * given * (0.75 * exp(-nearest / 5.0) + 0.45 * exp(-nearest / (12.0 + 34.0 * stir * (0.4 + 1.2 * age))));
     }
     // Where soft ribbons cross, all three channels fill up and turn white or gray. Taking out part of the shared amount keeps the color.
     ribbons -= 0.5 * min(ribbons.r, min(ribbons.g, ribbons.b));
-    shed -= 0.45 * min(shed.r, min(shed.g, shed.b));
+    shed -= mix(0.45, 0.85, stir) * min(shed.r, min(shed.g, shed.b));
     float peak = max(ribbons.r, max(ribbons.g, ribbons.b));
     ribbons *= 2.7 * (1.0 - exp(-peak / 1.25)) / max(peak, 0.001);
 
-    // Ribbon dust: smoke and fine grains in the color of the ribbon beside them, carried along with it.
-    vec2 stream = vec2(place.x + time * 9.0, middle * 1.5) / 24.0;
-    vec2 swirl = vec2(noise(stream * 1.4 + 450.0), noise(stream * 1.4 + 490.0)) - 0.5;
-    float smoke = cloud(stream + 1.6 * swirl + 530.0);
-    float veins = 1.0 - abs(2.0 * noise(stream * 2.0 + 2.4 * swirl + 610.0) - 1.0);
-    float grains = 0.0;
-    for (int layer = 0; layer < 2; layer++) {
-        float cellSize = layer == 0 ? 1.5 : 2.9;
-        vec2 speckle = vec2(place.x + time * (layer == 0 ? 8.0 : 11.0), place.y) + 300.0 * float(layer);
-        vec2 box = floor(speckle / cellSize);
-        float id = mod(box.x, 113.0) + box.y * 127.0 + 900.0 + 71.0 * float(layer);
-        vec2 off = speckle - (box + 0.15 + 0.7 * vec2(random(id + 1.0), random(id + 2.0))) * cellSize;
-        grains += exp(-dot(off, off) / (layer == 0 ? 0.07 : 0.11)) * pow(random(id + 3.0), 2.0);
-    }
-    // The smoke gives the dust ragged ends. None of it settles around the buttons, and little behind the timer.
-    float ragged = along + 0.5 * (smoke - 0.5) + 0.35 * swirl.y;
-    float loose = smoothstep(-0.3, 0.3, ragged) * (1.0 - 0.8 * smoothstep(0.72, 1.3, ragged))
+    // None of the dust settles around the buttons, and little behind the timer.
+    float loose = smoothstep(-0.3, 0.3, ragged) * (1.0 - 0.88 * smoothstep(0.7, 1.15, ragged))
         * mix(1.0, smoothstep(20.0, 48.0, length(place - vec2(28.0, 0.0))), buttons.x)
         * mix(1.0, smoothstep(24.0, 52.0, length(place - vec2(size.x / unit - 28.0, 0.0))), buttons.y);
-    vec3 dusty = shed * loose * (0.56 * smoothstep(0.35, 0.8, smoke) + 0.7 * veins * veins * veins * smoothstep(0.25, 0.65, smoke)
+    vec3 dusty = shed * loose * ((0.56 + 2.2 * stir) * smoothstep(0.35, 0.85, smoke)
+        * (1.0 - 0.75 * stir * smoothstep(0.35, 0.75, lane)) * mix(1.0, 0.25 + 1.1 * threads * threads, stir)
+        + (0.7 + 3.4 * stir * threads) * veins * veins * veins * smoothstep(0.25, 0.65, smoke)
         + 2.6 * grains * (0.2 + 1.3 * smoothstep(0.3, 0.75, smoke)));
+    // However loud the voice, the dust keeps its color and stays behind the ribbons.
+    float thick = max(dusty.r, max(dusty.g, dusty.b));
+    dusty *= 2.0 * (1.0 - exp(-thick / 2.0)) / max(thick, 0.001);
 
     // Whisper has written the words up to here. The rest waits, dim and cool, with a glint passing over it.
     float waiting = working * smoothstep(-0.17, 0.17, ragged + 0.35 - 1.7 * written);
@@ -182,7 +201,7 @@ vec4 main(vec2 point) {
     dusty = mix(dusty, dot(dusty, vec3(0.33)) * vec3(0.2, 0.22, 0.36), waiting);
     // The clouds and dust dim behind the ribbons, so each ribbon keeps its own color.
     float front = max(ribbons.r, max(ribbons.g, ribbons.b));
-    light *= 0.5 * (1.0 - 0.6 * waiting) * (0.2 + 0.8 * exp(-1.8 * front));
+    light *= (0.5 + 1.8 * stir * threads * threads) * (1.0 - 0.6 * waiting) * (0.2 + 0.8 * exp(-1.8 * front));
     ribbons += dusty * (0.45 + 0.55 * exp(-0.9 * front));
 
     // The galaxy wraps around the buttons. Its clouds soften the edge.

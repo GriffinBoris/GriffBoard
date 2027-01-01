@@ -62,13 +62,16 @@ class VoiceTrail {
         }
     }
 
-    /** Average loudness of one voice band within [reach] seconds of a moment. Nearby moments count more. */
+    /**
+     * Average loudness of one voice band within [reach] seconds of a moment. Nearby moments count more. The time before the
+     * recording counts as silence, so that its first sound fades in instead of starting with a hard edge.
+     */
     fun level(band: Int, moment: Float, reach: Float): Float {
         var sum = 0f
         for (step in 1..3) {
-            val from = position(moment - reach * step / 3)
+            val from = (moment - reach * step / 3) / AudioSignal.FRAME_SECONDS
             val to = position(moment + reach * step / 3)
-            if (to > from) sum += ((total(band, to) - total(band, from)) / (to - from)).toFloat()
+            if (to > 0f) sum += ((total(band, to) - total(band, from.coerceAtLeast(0f))) / (to - from)).toFloat()
         }
         return sum / 3
     }

@@ -29,7 +29,8 @@ Recording tests that require a selected model skip without one. The insertion te
 - Cancel recording and transcription separately. Switch fields, move the cursor, switch apps and lock the phone during each operation.
 - Watch the galaxy for a full recording in light and dark mode. The clouds should be smooth, with no square blocks or repeating pattern. Emulators do not show this defect.
 - In light mode, check that the white around **×** and **✓** blends smoothly into the galaxy.
-- Talk, get louder and softer, and pause. New words should light up at the right and drift to the left. The waves should grow with loud phrases and settle in pauses without becoming a thin line.
+- Start talking at once after tapping the mic. The first seconds should show no straight vertical lines.
+- Talk, get louder and softer, and pause. New words should light up at the right and drift to the left. The waves should grow with loud phrases and settle in pauses without becoming a thin line. Each word should throw dust off the ribbons, and the dust should settle when you stop.
 - Try a recording longer than 30 seconds. Check that the timer and **×** stay readable over the moving galaxy in light and dark mode. Hold “ah” for blue and “sss” for teal. The ribbons should stay calm in pauses, including with a fan or traffic nearby. Tap **✓** and check that the whole message moves into view and lights up from left to right, the timer disappears and **×** can still cancel.
 - Check that **✓** appears where the mic was, and that the capsule closes into a checkmark after the text is inserted.
 - With touch vibration on, check for a light vibration on the mic, a firmer one on **✓**, and a distinct one when dictation stops unexpectedly.
@@ -39,6 +40,12 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For the 0.5.12 voice dust, the 37 JVM tests and Android lint passed. The full device suite passed in dark mode on the Android 16 emulator with a placeholder model. In light mode, the field test timed out once while it waited for the timer to show 0:01, which is visible for only one second. Other programs kept the computer busy at that time. The same test then passed four times in a row in each theme. The two tests that need Tiny English were skipped. The capsule and ribbon tests also passed in both themes with system animations off. Recorded speech played into the real capsule threw dust off the ribbons at each word in both themes.
+
+A desktop picture showed that sound in the first moment of a recording drew hard vertical lines in 0.5.11. The average loudness ignored the time before the recording, so it jumped instead of rising. That time now counts as silence, and a new JVM test fails on the old code.
+
+In a desktop copy of the same shader, table reads up to 0.4 cells off changed no pixel in six moments across both themes. Contrast of the timer, without its dark shadow, was measured over 150 simulated moments per theme. The median pixel was typically 12.2:1 in light mode and 15.8:1 in dark mode, and 6.8:1 and 11.2:1 at the weakest moment. One capsule frame took 3 to 8 percent longer than 0.5.11 on an Apple M4 graphics chip. Smoothness and battery use on a phone, a live voice and real transcription were not checked.
 
 For the 0.5.11 stardust ribbons, the 36 JVM tests and Android lint passed. The full device suite passed in light and dark mode on the Android 16 emulator with a placeholder model; the two tests that need Tiny English were skipped. The capsule and ribbon tests also passed in both themes with system animations off. In one of eight repeats during a Gradle build, the ribbon test timed out while it copied the picture from the screen. Without the build, the same test passed 16 times in a row. Recorded speech played into the real capsule in both themes drew new words at the right, taller waves in loud phrases and calm ribbons in pauses. After **✓**, the whole message dimmed and lit up with simulated progress.
 

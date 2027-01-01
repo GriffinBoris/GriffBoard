@@ -47,6 +47,13 @@ class VoiceTrailTest {
         assertEquals(0f, trail.level(0, 1805f, 0.1f), 0.001f)
     }
 
+    @Test fun soundAtTheVeryStartFadesInWithoutAHardEdge() {
+        speak(0.5f)
+        val levels = List(100) { trail.level(0, -0.3f + 0.005f * it, 0.24f) }
+        assertEquals(0f, levels.first(), 0.001f)
+        assertTrue(levels.zipWithNext().all { (earlier, later) -> later - earlier < 0.05f })
+    }
+
     @Test fun theMessageLeavesOutTheSilenceAroundIt() {
         pause(5f)
         repeat(5) { speak(0.2f); pause(0.2f) }
