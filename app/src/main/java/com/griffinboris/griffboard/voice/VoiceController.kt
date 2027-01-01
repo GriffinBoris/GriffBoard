@@ -8,8 +8,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** [levels] holds one value from 0 to 1 for each of the [VoiceBands]. */
-data class RecordingProgress(val seconds: Int, val levels: FloatArray)
+/** [levels] holds one value from 0 to 1 for each of the [VoiceBands]. [hertz] is 0 when the voice had no clear pitch. */
+data class RecordingProgress(val seconds: Int, val levels: FloatArray, val hertz: Float = 0f)
+
+/** Whisper has written the first [seconds] of the recording, and [pieces] pieces of text after that. */
+data class WritingProgress(val seconds: Float, val pieces: Int)
 
 interface VoiceRecorder {
     suspend fun record(onProgress: suspend (RecordingProgress) -> Unit): FloatArray
@@ -17,7 +20,7 @@ interface VoiceRecorder {
 }
 
 interface VoiceTranscriber {
-    suspend fun transcribe(path: String, audio: FloatArray, language: String): String
+    suspend fun transcribe(path: String, audio: FloatArray, language: String, onProgress: (WritingProgress) -> Unit): String
     fun cancel()
 }
 
@@ -29,6 +32,7 @@ class VoiceController(
     private val onResult: (String) -> Unit,
     private val onError: (String) -> Unit,
     private val onProgress: (RecordingProgress) -> Unit = {},
+    private val onWriting: (WritingProgress) -> Unit = {},
 ) {
     enum class State { IDLE, RECORDING, TRANSCRIBING, CANCELLING }
     var state = State.IDLE
@@ -60,7 +64,9 @@ class VoiceController(
                     return@launch
                 }
                 update(State.TRANSCRIBING)
-                val text = transcriber.transcribe(path, audio, language).trim()
+                val text = transcriber.transcribe(path, audio, language) { value ->
+                    if (state == State.TRANSCRIBING) onWriting(value)
+                }.trim()
                 if (text.isEmpty()) onError("No speech recognized. Please try again.")
                 else onResult(text)
             } catch (cancelled: CancellationException) {

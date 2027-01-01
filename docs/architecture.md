@@ -7,16 +7,17 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `settings/` | Dictation setup, test field, model selection, language and optional shortcuts |
 | `dictation/DictationAccessibilityService` | Editor session, microphone foreground status and overlay ownership |
 | `dictation/FloatingMicrophone` | Draggable field microphone, keyboard visibility and compact recording controls |
-| `dictation/OrbDrawable` | GPU shader for the round buttons: a star for the microphone and **✓**, a sun for **×** |
 | `dictation/DictationPanel` | Manual recording and explicit Copy for other launch routes |
 | `models/` | Immutable catalog, private storage and verified WorkManager downloads |
 | `voice/VoiceController` | Recording, transcription, cancellation and cleanup |
-| `voice/AudioCapture` | 16 kHz mono PCM capture, elapsed time and voice band levels |
+| `voice/AudioCapture` | 16 kHz mono PCM capture, elapsed time, voice band levels and pitch |
 | `voice/VoiceBands` | Splits speech into three pitch bands, scaled to the speaker and background noise |
+| `voice/VoicePitch` | Finds how high the voice is, or that a sound has no pitch |
+| `voice/VoiceTrail` | What the voice did since recording started: loudness, pitch and one beat per burst of speech. It holds no sound |
 | `voice/PcmRecording` | In-memory PCM chunks and conversion for Whisper |
-| `voice/VoiceWaveform` | One ribbon per voice band and one for the whole voice, with a moving pulse during transcription |
-| `voice/RibbonShader` | GPU shader for the ribbons and the sky behind them, lit from the left where the sun button sits |
-| `voice/CloudNoise` | Noise functions and the random table that both shaders share |
+| `voice/VoiceWaveform` | Shows the latest words of the trail while recording, then the whole message with Whisper's progress |
+| `voice/RibbonShader` | GPU shader for the ribbons, the stars and the galaxy, which fades to plain white or dark around the buttons |
+| `voice/CloudNoise` | Noise functions and their random table for the galaxy |
 | `voice/WhisperTranscriber` | Coroutine and JNI boundary, native job ownership |
 | `cpp/` | Pinned whisper.cpp build and JNI adapter |
 
@@ -29,6 +30,8 @@ A mic tap captures the current editor connection and session generation. A non-f
 The Quick Settings tile, notification and launcher shortcut open a separate manual panel. It captures the connection on **Record**. The panel keeps its last transcript in memory for explicit copying until it closes or times out after two idle minutes. All shortcuts default off.
 
 Both routes use one controller. Stopping releases the microphone before inference. An energy threshold rejects silence and very short clips. Inference runs on an IO dispatcher. Cancellation sets the native abort flag and cancels the coroutine. A second recording must wait for cleanup. The service stops foreground status after cleanup when the panel is closed.
+
+While Whisper works, the native job counts the finished share of the audio and the pieces of text written after that. Whisper updates the share only once per 30 seconds of speech. `WhisperTranscriber` reads both numbers every 50 ms, and `VoiceTrail` lights one beat for each piece. The capsule's progress is therefore an estimate. When Whisper retries a part, its count restarts, but the capsule never moves back.
 
 The native wrapper returns UTF-8 bytes rather than JNI modified UTF-8 strings, preserving multilingual transcripts. Contexts are freed after each utterance to release memory between recordings. Model caching and hardware acceleration are future optimizations requiring phone measurements.
 

@@ -1,5 +1,6 @@
 package com.griffinboris.griffboard
 
+import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -15,9 +16,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.griffinboris.griffboard.settings.SettingsActivity
 import com.griffinboris.griffboard.settings.dp
-import com.griffinboris.griffboard.voice.VoiceBands
+import com.griffinboris.griffboard.voice.AudioSignal
+import com.griffinboris.griffboard.voice.RecordingProgress
 import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceWaveform
+import com.griffinboris.griffboard.voice.WritingProgress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,28 +35,27 @@ class VoiceFeedbackInstrumentedTest {
     private lateinit var waveform: VoiceWaveform
     private lateinit var window: Window
 
-    @Test fun ribbonsFollowSpeechAndKeepMovingWhileTranscribing() = withWaveform(night = true) {
-        // Until recording starts the sky stands still, so only the ribbons can change the picture.
-        val resting = frame()
-        for (band in 0 until VoiceBands.COUNT) {
-            speak(*FloatArray(VoiceBands.COUNT) { if (it == band) 1f else 0f })
-            await("Voice band $band should lift its own ribbon") { movedRows(resting) > waveform.height / 4 }
-            speak(0f, 0f, 0f)
-            await("A pause should settle the ribbons") { resting.sameAs(frame()) }
-        }
-
+    @Test fun ribbonsRecordTheVoiceFromLeftToRightAndLightUpAsTextIsWritten() = withWaveform(night = true) {
         show(VoiceController.State.RECORDING)
-        await("The sky should drift through a pause") { movedRows(resting) > waveform.height / 10 }
-        val silence = frame()
-        speak(1f, 1f, 1f)
-        await("Speech should light up the capsule") { brightness(frame()) > 1.25 * brightness(silence) }
-        speak(0f, 0f, 0f)
-        await("A pause should dim it again") { brightness(frame()) < 1.1 * brightness(silence) }
+        speak(1.2f)
+        val early = 0 until waveform.width / 3
+        val late = waveform.width * 2 / 3 until waveform.width
+        await("The first words should fill the capsule from the left") { brightness(frame(), early) > 1.5 * brightness(frame(), late) }
+        speak(2.4f)
+        await("More words should reach the right end") { brightness(frame(), late) > 0.7 * brightness(frame(), early) }
 
+        val spoken = brightness(frame())
         show(VoiceController.State.TRANSCRIBING)
-        await("Transcription should light up the capsule after a pause") { brightness(frame()) > 1.1 * brightness(silence) }
-        val working = frame()
-        await("Transcription must keep moving") { movedRows(working) > waveform.height / 10 }
+        await("The message should wait dimly for its text") { brightness(frame()) < 0.7 * spoken }
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            val working = frame()
+            await("Transcription must keep moving") { movedRows(working) > waveform.height / 10 }
+        }
+        val waiting = brightness(frame())
+        instrumentation.runOnMainSync { waveform.follow(WritingProgress(0f, 6)) }
+        await("Written words should light up") { brightness(frame(), early) > 1.3 * waiting && brightness(frame(), late) < 1.2 * waiting }
+        instrumentation.runOnMainSync { waveform.finish() }
+        await("The whole message should light up at the end") { brightness(frame(), late) > 1.3 * waiting }
 
         show(VoiceController.State.IDLE)
         await("Everything rests when dictation ends") {
@@ -63,13 +65,37 @@ class VoiceFeedbackInstrumentedTest {
         }
     }
 
-    @Test fun lightCapsuleRunsFromSunlightToNight() = withWaveform(night = false) {
-        val picture = frame()
-        val edge = picture.width / 10
-        val sunlight = brightness(picture, 0 until edge)
-        val night = brightness(picture, picture.width - edge until picture.width)
-        assertTrue("The left edge should be sunlight around the sun, but its brightness is $sunlight", sunlight > 230)
-        assertTrue("The right edge should be night behind the white timer, but its brightness is $night", night < 130)
+    @Test fun higherVoiceDrawsHigherRibbons() = withWaveform(night = true) {
+        show(VoiceController.State.RECORDING)
+        speak(1.8f, hertz = 110f)
+        speak(1.8f, hertz = 220f)
+        fun height(columns: IntRange): Double {
+            val picture = frame()
+            val rows = (0 until picture.height).map { row -> columns.sumOf { x -> channels(picture.getPixel(x, row)).max().toDouble().let { it * it } } }
+            return 1 - rows.withIndex().sumOf { (row, light) -> row * light } / rows.sum() / picture.height
+        }
+        await("The high words should sit above the low ones") {
+            height(waveform.width * 5 / 8 until waveform.width * 7 / 8) > height(waveform.width / 4 until waveform.width / 2) + 0.1
+        }
+    }
+
+    @Test fun lightGalaxyLeavesWhiteAroundTheButtons() = withWaveform(night = false) {
+        instrumentation.runOnMainSync {
+            waveform.leftButton = 1f
+            waveform.rightButton = 1f
+            waveform.tail = waveform.height * 2f
+            waveform.invalidate()
+        }
+        val button = waveform.height / 2
+        await("Plain white should surround both buttons") {
+            val picture = frame()
+            val reach = button / 3
+            listOf(button, picture.width - button).all { x ->
+                (-reach..reach).all { channels(picture.getPixel(x + it, button + it)).min() > 250 && channels(picture.getPixel(x + it, button - it)).min() > 250 }
+            }
+        }
+        val middle = brightness(frame(), waveform.width * 2 / 5..waveform.width * 3 / 5)
+        assertTrue("The galaxy between the buttons should be dark, but its brightness is $middle", middle < 130)
     }
 
     private fun withWaveform(night: Boolean, block: () -> Unit) {
@@ -89,7 +115,13 @@ class VoiceFeedbackInstrumentedTest {
 
     // ActivityScenario.onActivity waits for an idle main thread, which a continuous animation may never allow.
     private fun show(state: VoiceController.State) = instrumentation.runOnMainSync { waveform.show(state) }
-    private fun speak(vararg levels: Float) = instrumentation.runOnMainSync { waveform.follow(levels) }
+    /** Words of 0.2 seconds with short pauses between them. */
+    private fun speak(seconds: Float, hertz: Float = 150f) = instrumentation.runOnMainSync {
+        repeat((seconds / AudioSignal.FRAME_SECONDS).toInt()) { frame ->
+            val levels = if (frame % 10 < 6) floatArrayOf(0.9f, 0.8f, 0.5f) else floatArrayOf(0.1f, 0.1f, 0.1f)
+            waveform.follow(RecordingProgress(0, levels, if (frame % 10 < 6) hertz else 0f))
+        }
+    }
 
     // The ribbon shader runs only on the GPU, so read back what the window shows.
     private fun frame(): Bitmap {

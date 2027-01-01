@@ -227,11 +227,18 @@ class DictationInstrumentedTest {
                 try {
                     // The window must shrink back to the capsule, or its empty part would block touches.
                     fun settledAt(width: Int) = await { bubble.width == service.dp(width) }
-                    fun bounds(control: String) = Rect().also { node(control)?.getBoundsInScreen(it) }
+                    // On a busy device, the view and accessibility can both miss the last window move. The window manager knows.
+                    fun bounds(control: String): Rect {
+                        val frame = Regex("""ty=ACCESSIBILITY_OVERLAY[\s\S]*?\bframe=\[(\d+),(\d+)]""").find(shell("dumpsys window windows"))!!
+                        val (windowLeft, windowTop) = frame.groupValues.drop(1).map(String::toInt)
+                        val view = bubble.allViews.first { it.contentDescription == control }
+                        val (left, top) = IntArray(2).also(view::getLocationInWindow)
+                        return Rect(0, 0, view.width, view.height).apply { offset(windowLeft + left, windowTop + top) }
+                    }
                     await { node(mic) != null }
                     settledAt(56)
                     val rightEdge = windows.currentWindowMetrics.bounds.width() - service.dp(16)
-                    // Height can still follow a rising keyboard. Accessibility bounds trail each window change.
+                    // Height can still follow a rising keyboard.
                     fun staysOnTheRight(control: String) {
                         val expected = rightEdge - service.dp(56) to rightEdge
                         val until = SystemClock.uptimeMillis() + 5_000
@@ -240,6 +247,7 @@ class DictationInstrumentedTest {
                         assertEquals("$control must stay on the right", expected, edges())
                     }
                     staysOnTheRight(mic)
+                    SystemClock.sleep(500)
                     saveScreenshot("capsule-mic.png")
                     click(mic)
                     await { node("0:08") != null }

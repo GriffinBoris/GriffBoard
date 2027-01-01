@@ -13,6 +13,7 @@ import com.griffinboris.griffboard.settings.SettingsViews
 import com.griffinboris.griffboard.settings.dp
 import com.griffinboris.griffboard.voice.RecordingProgress
 import com.griffinboris.griffboard.voice.VoiceController
+import com.griffinboris.griffboard.voice.WritingProgress
 
 @SuppressLint("ViewConstructor", "SetTextI18n")
 class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, copy: () -> Unit,
@@ -103,8 +104,9 @@ class DictationPanel(context: Context, action: () -> Unit, close: () -> Unit, co
     fun progress(value: RecordingProgress) {
         val text = "Recording · ${value.seconds}s"
         if (title.text.toString() != text) title.text = text
-        waveform.follow(value.levels)
+        waveform.follow(value)
     }
+    fun progress(value: WritingProgress) = waveform.follow(value)
     fun result(text: String, inserted: Boolean) {
         hasResult = true
         title.text = "Transcribed"

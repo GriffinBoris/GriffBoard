@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <whisper.h>
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -7,6 +8,8 @@
 
 struct InferenceJob {
     std::atomic<bool> cancelled{false};
+    std::atomic<int> percent{0};
+    std::atomic<int> pieces{0};
 };
 
 static void throw_error(JNIEnv *env, const char *message) {
@@ -26,6 +29,16 @@ Java_com_griffinboris_griffboard_voice_NativeWhisper_cancel(JNIEnv *, jobject, j
 extern "C" JNIEXPORT void JNICALL
 Java_com_griffinboris_griffboard_voice_NativeWhisper_release(JNIEnv *, jobject, jlong handle) {
     delete reinterpret_cast<InferenceJob *>(handle);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_griffinboris_griffboard_voice_NativeWhisper_percent(JNIEnv *, jobject, jlong handle) {
+    return reinterpret_cast<InferenceJob *>(handle)->percent.load();
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_griffinboris_griffboard_voice_NativeWhisper_pieces(JNIEnv *, jobject, jlong handle) {
+    return reinterpret_cast<InferenceJob *>(handle)->pieces.load();
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -66,6 +79,19 @@ Java_com_griffinboris_griffboard_voice_NativeWhisper_transcribe(
         return static_cast<InferenceJob *>(data)->cancelled.load();
     };
     params.abort_callback_user_data = job;
+    params.progress_callback = [](whisper_context *, whisper_state *, int percent, void *data) {
+        auto *running = static_cast<InferenceJob *>(data);
+        running->pieces.store(0);
+        // Whisper counts whole 30-second parts, so a short last part ends above 100.
+        running->percent.store(std::min(percent, 100));
+    };
+    params.progress_callback_user_data = job;
+    // Whisper calls this before it picks each piece of text. It reports progress here and leaves the choice alone.
+    params.logits_filter_callback = [](whisper_context *, whisper_state *, const whisper_token_data *, int written,
+                                       float *, void *data) {
+        static_cast<InferenceJob *>(data)->pieces.store(written);
+    };
+    params.logits_filter_callback_user_data = job;
     const int result = whisper_full(context.get(), params, samples.data(), count);
     if (job->cancelled.load()) return env->NewByteArray(0);
     if (result != 0) {

@@ -27,8 +27,8 @@ class AudioCapture : VoiceRecorder {
             check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone could not start." }
             val samples = PcmRecording()
             val bands = VoiceBands()
-            // 32 ms reads keep the ribbons in step with speech.
-            val buffer = ShortArray(512)
+            val pitch = VoicePitch()
+            val buffer = ShortArray(AudioSignal.FRAME_SAMPLES)
             while (!stopped) {
                 coroutineContext.ensureActive()
                 val count = input.read(buffer, 0, buffer.size)
@@ -36,7 +36,7 @@ class AudioCapture : VoiceRecorder {
                 if (count == 0) continue
                 samples.append(buffer, count)
                 onProgress(RecordingProgress(samples.sampleCount / AudioSignal.SAMPLE_RATE,
-                    bands.levels(buffer, count)))
+                    bands.levels(buffer, count), pitch.hertz(buffer, count)))
             }
             samples.toFloatArray()
         } finally {

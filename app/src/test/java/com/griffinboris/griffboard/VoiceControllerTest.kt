@@ -29,8 +29,10 @@ class VoiceControllerTest {
         val result = CompletableDeferred<String>()
         var cancelled = false
         var calls = 0
-        override suspend fun transcribe(path: String, audio: FloatArray, language: String): String {
+        lateinit var progress: (WritingProgress) -> Unit
+        override suspend fun transcribe(path: String, audio: FloatArray, language: String, onProgress: (WritingProgress) -> Unit): String {
             calls++
+            progress = onProgress
             return result.await()
         }
         override fun cancel() { cancelled = true }
@@ -160,5 +162,20 @@ class VoiceControllerTest {
         assertTrue(controller.progress.levels.isEmpty())
         controller.cancel()
         advanceUntilIdle()
+    }
+
+    @Test fun writingProgressArrivesOnlyWhileTranscribing() = runTest {
+        val recorder = Recorder()
+        val transcriber = Transcriber()
+        val updates = mutableListOf<WritingProgress>()
+        val controller = VoiceController(this, { recorder }, transcriber, {}, { fail("Late result") }, { fail(it) }, onWriting = updates::add)
+        controller.start("model", "en")
+        recorder.audio.complete(speech)
+        runCurrent()
+        transcriber.progress(WritingProgress(0f, 3))
+        controller.cancel()
+        transcriber.progress(WritingProgress(0f, 4))
+        advanceUntilIdle()
+        assertEquals(listOf(WritingProgress(0f, 3)), updates)
     }
 }

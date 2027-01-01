@@ -3,6 +3,9 @@ package com.griffinboris.griffboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.griffinboris.griffboard.voice.NativeWhisper
+import com.griffinboris.griffboard.voice.WhisperTranscriber
+import com.griffinboris.griffboard.voice.WritingProgress
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -33,11 +36,9 @@ class WhisperInstrumentedTest {
     @Test fun transcribesKnownSpeechWithDownloadedTinyModel() {
         val model = File(instrumentation.targetContext.noBackupFilesDir, "models/ggml-tiny.en-q5_1.bin")
         assumeTrue("Install Tiny English before running the optional inference test", model.isFile)
-        val handle = NativeWhisper.create()
-        try {
-            val audio = SpeechFixture().samples()
-            val text = NativeWhisper.transcribe(handle, model.absolutePath, audio, "en", 4).toString(Charsets.UTF_8).lowercase()
-            assertTrue("Expected JFK speech in transcript", text.contains("ask not") && text.contains("country"))
-        } finally { NativeWhisper.release(handle) }
+        val updates = mutableListOf<WritingProgress>()
+        val text = runBlocking { WhisperTranscriber().transcribe(model.absolutePath, SpeechFixture().samples(), "en", updates::add) }.lowercase()
+        assertTrue("Expected JFK speech in transcript", text.contains("ask not") && text.contains("country"))
+        assertTrue("Expected progress while Whisper writes", updates.any { it.pieces > 0 })
     }
 }

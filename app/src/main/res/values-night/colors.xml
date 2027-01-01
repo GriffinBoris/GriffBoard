@@ -1,8 +1,7 @@
 <resources>
-    <color name="ribbon_body_from">#7A3DFF</color>
-    <color name="ribbon_body_to">#FF5FC4</color>
-    <color name="ribbon_vowel_from">#2F7BFF</color>
-    <color name="ribbon_vowel_to">#7D6BFF</color>
-    <color name="ribbon_consonant_from">#19E0B0</color>
-    <color name="ribbon_consonant_to">#3FC4FF</color>
+    <color name="dictation_surface">#0B0C13</color>
+    <color name="dictation_outline">#24FFFFFF</color>
+    <color name="dictation_ink">#ECEEF2</color>
+    <color name="dictation_action">#5B8DFF</color>
+    <color name="dictation_on_action">#0C1730</color>
 </resources>

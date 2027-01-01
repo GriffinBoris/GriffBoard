@@ -67,6 +67,9 @@ class DictationAccessibilityService : AccessibilityService() {
             ::showError, { progress ->
                 panel?.progress(progress)
                 bubble?.progress(progress)
+            }, { progress ->
+                panel?.progress(progress)
+                bubble?.progress(progress)
             })
     }
 

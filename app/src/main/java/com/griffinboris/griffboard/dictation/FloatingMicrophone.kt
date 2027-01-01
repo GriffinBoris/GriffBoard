@@ -4,12 +4,16 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Animatable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -31,6 +35,7 @@ import com.griffinboris.griffboard.settings.dp
 import com.griffinboris.griffboard.voice.RecordingProgress
 import com.griffinboris.griffboard.voice.VoiceController
 import com.griffinboris.griffboard.voice.VoiceWaveform
+import com.griffinboris.griffboard.voice.WritingProgress
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -45,7 +50,7 @@ class FloatingMicrophone(
     cancel: () -> Unit,
     keyboardChanged: (visible: Boolean) -> Unit,
 ) : FrameLayout(context) {
-    /** Capsule width, space reserved right of the ribbons, star size, and control opacities. */
+    /** Capsule width, space reserved right of the ribbons, action button scale, and control opacities. */
     private class Shape(val width: Float, val tail: Float, val action: Float, val controls: Float, val timer: Float) {
         fun towards(target: Shape, fraction: Float) = Shape(
             // The closing spring must not squeeze the capsule narrower than its button.
@@ -60,18 +65,12 @@ class FloatingMicrophone(
     private val size = context.dp(SIZE_DP)
     private val margin = context.dp(16)
     private val keyboardGap = context.dp(KEYBOARD_GAP_DP)
-    private val star = OrbDrawable(true, STAR_RADIUS_DP, resources.displayMetrics.density)
-    private val sun = OrbDrawable(false, SUN_RADIUS_DP, resources.displayMetrics.density)
     private val action = ImageButton(context).apply {
-        background = star
-        setColorFilter(context.getColor(R.color.star_ink))
         setPadding(0, 0, 0, 0)
         setOnClickListener { act() }
     }
     private val dismiss = ImageButton(context).apply {
         contentDescription = "Cancel dictation"
-        background = sun
-        setColorFilter(context.getColor(R.color.sun_ink))
         setImageResource(R.drawable.ic_cancel)
         setPadding(0, 0, 0, 0)
         setOnClickListener { cancel() }
@@ -81,21 +80,19 @@ class FloatingMicrophone(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         fontFeatureSettings = "tnum"
         text = "0:00"
-        setTextColor(context.getColor(R.color.dictation_ink))
+        setTextColor(context.getColor(R.color.dictation_timer))
         // Bright clouds drift behind the digits.
-        setShadowLayer(context.dp(4).toFloat(), 0f, 0f, context.getColor(R.color.dictation_ink_shadow))
+        setShadowLayer(context.dp(4).toFloat(), 0f, 0f, context.getColor(R.color.dictation_timer_shadow))
     }
     private val waveform = VoiceWaveform(context).apply {
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        onFrame = { star.time = it; sun.time = it }
+        leftButton = 1f
     }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = context.dp(1).toFloat()
-        color = context.getColor(R.color.dictation_outline)
     }
-    private val outlineAlpha = outline.alpha
-    private val flare = ObjectAnimator.ofFloat(star, "flare", 0f, 1f, 0f).setDuration(800)
     private var draggedGap: Int? = null
     private var textBox: IntRange? = null
     private var state = VoiceController.State.IDLE
@@ -110,13 +107,12 @@ class FloatingMicrophone(
 
     init {
         setWillNotDraw(false)
-        // The glow of the star reaches past its button.
-        clipChildren = false
         val right = Gravity.RIGHT or Gravity.CENTER_VERTICAL
         addView(waveform, LayoutParams(size, size, right))
         addView(timer, LayoutParams(-2, -2, right).apply { rightMargin = size + context.dp(TIMER_GAP_DP) })
         addView(dismiss, LayoutParams(size, size, right))
         addView(action, LayoutParams(size, size, right))
+        applyColors()
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
                 outline.setRoundRect((width - shape.width).toInt(), 0, width, height, height / 2f)
@@ -156,23 +152,45 @@ class FloatingMicrophone(
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyColors()
         morphTo(shapeFor(state))
+    }
+
+    private fun applyColors() {
+        fill.color = context.getColor(R.color.dictation_surface)
+        outline.color = context.getColor(R.color.dictation_outline)
+        val circle = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(context.getColor(R.color.dictation_action))
+        }
+        val onAction = context.getColor(R.color.dictation_on_action)
+        action.background = RippleDrawable(ColorStateList.valueOf(onAction and 0x40FFFFFF),
+            InsetDrawable(circle, context.dp(5)), null)
+        action.setColorFilter(onAction)
+        val ink = context.getColor(R.color.dictation_ink)
+        dismiss.background = RippleDrawable(ColorStateList.valueOf(ink and 0x40FFFFFF), null, null)
+        dismiss.setColorFilter(ink)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawRoundRect(width - shape.width, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, fill)
     }
 
     override fun onDrawForeground(canvas: Canvas) {
         super.onDrawForeground(canvas)
         val inset = outline.strokeWidth / 2
         val radius = height / 2f - inset
-        outline.alpha = (outlineAlpha * waveform.alpha).toInt()
         canvas.drawRoundRect(width - shape.width + inset, inset, width - inset, height - inset, radius, radius, outline)
     }
 
     private fun shapeFor(state: VoiceController.State): Shape {
         val available = windows.currentWindowMetrics.bounds.width() - 2 * margin
         return when (state) {
-            VoiceController.State.IDLE -> Shape(size.toFloat(), context.dp(RIBBON_END_DP).toFloat(), SIZE_DP / 2 / STAR_RADIUS_DP, 0f, 0f)
+            VoiceController.State.IDLE -> Shape(size.toFloat(), context.dp(RIBBON_END_DP).toFloat(), 1f, 0f, 0f)
             VoiceController.State.RECORDING -> Shape(minOf(context.dp(280), available).toFloat(),
-                size + ceil(timer.paint.measureText(timer.text.toString())), 1f, 1f, 1f)
+                size + context.dp(TIMER_GAP_DP) + ceil(timer.paint.measureText(timer.text.toString())), 1f, 1f, 1f)
             else -> Shape(minOf(context.dp(204), available).toFloat(), context.dp(RIBBON_END_DP).toFloat(), 0f, 1f, 0f)
         }
     }
@@ -206,19 +224,15 @@ class FloatingMicrophone(
         shape = value
         waveform.updateLayoutParams { width = ceil(value.width).toInt() }
         waveform.tail = value.tail
-        // The sky fills the capsule, so it must arrive first. Otherwise a blank capsule flashes by.
+        waveform.rightButton = value.action.coerceIn(0f, 1f)
+        // The galaxy fills the capsule, so it must arrive first. Otherwise a blank capsule flashes by.
         waveform.alpha = (value.controls * 4).coerceIn(0f, 1f)
-        // The sun comes out from behind the star.
-        val risen = ((value.controls - 0.25f) / 0.75f).coerceIn(0f, 1f)
-        dismiss.alpha = (risen * 3).coerceAtMost(1f)
-        dismiss.scaleX = 0.5f + 0.5f * risen
-        dismiss.scaleY = dismiss.scaleX
+        // Controls appear only once the capsule is wide enough to hold them side by side.
+        fun fade(amount: Float) = ((amount - 0.6f) / 0.4f).coerceIn(0f, 1f)
+        dismiss.alpha = fade(value.controls)
         dismiss.translationX = size - value.width
-        // The timer appears only once the capsule is wide enough to hold it beside the ribbons.
-        timer.alpha = ((value.timer - 0.6f) / 0.4f).coerceIn(0f, 1f)
-        // Alone, the star grows to fill the window. The icon keeps its size.
-        star.radius = STAR_RADIUS_DP * value.action.coerceAtLeast(1f)
-        action.scaleX = value.action.coerceIn(0f, 1f)
+        timer.alpha = fade(value.timer)
+        action.scaleX = value.action.coerceAtLeast(0f)
         action.scaleY = action.scaleX
         invalidateOutline()
         invalidate()
@@ -327,7 +341,10 @@ class FloatingMicrophone(
     }
 
     /** Close the next transition to idle with a checkmark because the text reached its field. */
-    fun inserted() { inserted = true }
+    fun inserted() {
+        inserted = true
+        waveform.finish()
+    }
 
     fun state(value: VoiceController.State) {
         state = value
@@ -341,10 +358,9 @@ class FloatingMicrophone(
         describe()
         if (value != VoiceController.State.IDLE) showIcon(R.drawable.ic_done)
         else if (inserted) {
-            // The text landed: the star returns with a flare and a new checkmark.
+            // The text landed: the button returns with a new checkmark.
             icon = 0
             showIcon(R.drawable.ic_done)
-            flare.start()
             postDelayed(showMicrophone, 1100)
         }
         else showIcon(R.drawable.ic_microphone)
@@ -358,8 +374,10 @@ class FloatingMicrophone(
             timer.text = text
             if (widened) morphTo(shapeFor(state))
         }
-        waveform.follow(value.levels)
+        waveform.follow(value)
     }
+
+    fun progress(value: WritingProgress) = waveform.follow(value)
 
     override fun onDetachedFromWindow() {
         stopMorph()
@@ -371,9 +389,7 @@ class FloatingMicrophone(
         const val SIZE_DP = 56
         // Apps can draw a 48 dp toolbar above the keyboard, outside the IME insets.
         const val KEYBOARD_GAP_DP = 48 + 8
-        private const val STAR_RADIUS_DP = 23f
-        private const val SUN_RADIUS_DP = 17f
         private const val RIBBON_END_DP = 10
-        private const val TIMER_GAP_DP = 8
+        private const val TIMER_GAP_DP = 14
     }
 }
