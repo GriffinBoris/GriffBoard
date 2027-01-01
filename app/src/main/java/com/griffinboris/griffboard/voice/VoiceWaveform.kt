@@ -12,11 +12,10 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.view.View
 import android.view.animation.AnimationUtils
-import kotlin.math.PI
 
 /**
- * Draws what the speaker has said so far in front of a dark galaxy. The newest words come in at the right, and older ones
- * leave at the left once the view is full. When recording stops, the whole message moves into view and lights up as
+ * Draws what the speaker has said so far as ribbons in front of a dark galaxy. The newest words come in at the right, and
+ * older ones leave at the left. When recording stops, the whole message moves into view and lights up as
  * Whisper writes it.
  */
 @SuppressLint("ViewConstructor") // Created by the dictation overlay, never inflated from XML.
@@ -24,16 +23,14 @@ class VoiceWaveform(context: Context) : View(context) {
     private val shader = cloudShader(RIBBON_SHADER)
     private val paint = Paint().apply { shader = this@VoiceWaveform.shader }
     private val trail = VoiceTrail()
-    private val pixels = IntArray(2 * COLUMNS)
-    private val stars = FloatArray(4 * STAR_COUNT)
+    private val pixels = IntArray(3 * COLUMNS)
     private var state = VoiceController.State.IDLE
     private var time = 0f
     private var pulse = 0f
     private var lastFrame = 0L
-    /** The moment of the recording at the right end of the ribbons. It runs smoothly between microphone reads. */
+    /** The latest moment that the ribbons show. It runs smoothly between microphone reads. */
     private var now = 0f
     private var voice = 0f
-    private var twist = 0f
     /** 0 shows the latest words and 1 the whole message. */
     private var zoom = 0f
     private var written = 0f
@@ -61,7 +58,6 @@ class VoiceWaveform(context: Context) : View(context) {
             trail.clear()
             now = 0f
             voice = 0f
-            twist = 0f
             zoom = 0f
             written = 0f
             writtenGoal = 0f
@@ -74,7 +70,10 @@ class VoiceWaveform(context: Context) : View(context) {
     fun follow(progress: RecordingProgress) {
         trail.add(progress.levels, progress.hertz)
         // With system animations off, the picture steps to each new reading instead of gliding.
-        if (!animation.isRunning) now = trail.seconds
+        if (!animation.isRunning) {
+            now = trail.seconds
+            voice = loudness()
+        }
         invalidate()
     }
 
@@ -103,12 +102,9 @@ class VoiceWaveform(context: Context) : View(context) {
         time += seconds
         pulse = (pulse + seconds * 0.55f) % 1f
         if (state == VoiceController.State.RECORDING) {
-            val start = recentStart()
             now += seconds
             now += (trail.seconds - now) * (seconds * 5).coerceAtMost(1f)
-            // The braid belongs to the words, so it travels with them.
-            twist += (recentStart() - start) / WINDOW_SECONDS * TWIST
-            val loudness = 0.45f * trail.level(0, now, NOW_REACH) + 0.35f * trail.level(1, now, NOW_REACH) + 0.2f * trail.level(2, now, NOW_REACH)
+            val loudness = loudness()
             voice += (loudness - voice) * (seconds * if (loudness > voice) 32f else 12f).coerceAtMost(1f)
         } else {
             zoom = (zoom + seconds / ZOOM_SECONDS).coerceAtMost(1f)
@@ -117,7 +113,8 @@ class VoiceWaveform(context: Context) : View(context) {
         }
     }
 
-    private fun recentStart() = (now - WINDOW_SECONDS).coerceAtLeast(0f)
+    /** How loud the voice is at the moment, all bands together. */
+    private fun loudness() = 0.45f * trail.level(0, now, NOW_REACH) + 0.35f * trail.level(1, now, NOW_REACH) + 0.2f * trail.level(2, now, NOW_REACH)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -125,13 +122,11 @@ class VoiceWaveform(context: Context) : View(context) {
         if (!canvas.isHardwareAccelerated) return
         val message = trail.message()
         val whole = zoom * zoom * (3 - 2 * zoom)
-        val from = recentStart() + (message.start - recentStart()) * whole
-        val to = recentStart() + WINDOW_SECONDS + (message.endInclusive - recentStart() - WINDOW_SECONDS) * whole
-        fun along(moment: Float) = (moment - from) / (to - from)
-        val idle = state == VoiceController.State.IDLE
+        val recent = now + LEAD_SECONDS
+        val from = recent - WINDOW_SECONDS + (message.start - recent + WINDOW_SECONDS) * whole
+        val to = recent + (message.endInclusive - recent) * whole
 
         drawTrail(from, to)
-        drawStars(::along)
         shader.setFloatUniform("size", width.toFloat(), height.toFloat())
         shader.setFloatUniform("unit", height / DESIGN_HEIGHT_DP)
         shader.setFloatUniform("dark", if (resources.configuration.isNightModeActive) 1f else 0f)
@@ -139,44 +134,29 @@ class VoiceWaveform(context: Context) : View(context) {
         shader.setFloatUniform("voice", voice)
         shader.setFloatUniform("end", 1f - tail / width)
         shader.setFloatUniform("buttons", leftButton, rightButton)
-        shader.setFloatUniform("twist", twist)
-        shader.setFloatUniform("head", if (idle) 1f else along(now).coerceAtMost(1f))
-        shader.setFloatUniform("tip", if (idle) 0f else 0.5f + 0.8f * voice)
         shader.setFloatUniform("working", whole)
-        shader.setFloatUniform("written", along(written).coerceIn(0f, 1f))
+        shader.setFloatUniform("written", ((written - from) / (to - from)).coerceIn(0f, 1f))
         shader.setFloatUniform("pulse", pulse)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 
     /** Hands the voice between two moments to the shader as a small picture. */
     private fun drawTrail(from: Float, to: Float) {
-        // In a long message, words are narrower than the ribbons. Show phrases instead.
-        val reach = maxOf(0.24f, 0.02f * (to - from))
+        // In a long message, words are narrower than the ribbons. Blend them with their neighbors.
+        val word = maxOf(0.24f, 0.03f * (to - from))
+        val phrase = 0.2f * (to - from)
         for (column in 0 until COLUMNS) {
-            val moment = from + (to - from) * column / (COLUMNS - 1)
-            fun level(band: Int) = (trail.level(band, moment, reach) * 1.12f).coerceAtMost(1f)
-            pixels[column] = Color.rgb(level(0), level(1), level(2))
-            pixels[COLUMNS + column] = Color.rgb(trail.pitch(moment, 1.8f * reach), 0f, 0f)
+            val moment = (from + (to - from) * column / (COLUMNS - 1)).coerceAtMost(now)
+            fun levels(reach: Float, gain: Float): Int {
+                fun level(band: Int) = (trail.level(band, moment, reach) * gain).coerceAtMost(1f)
+                return Color.rgb(level(0), level(1), level(2))
+            }
+            pixels[column] = levels(word, 1.12f)
+            pixels[COLUMNS + column] = Color.rgb(trail.pitch(moment, 1.8f * word), 0f, 0f)
+            pixels[2 * COLUMNS + column] = levels(phrase, 1.25f)
         }
-        val picture = Bitmap.createBitmap(pixels, COLUMNS, 2, Bitmap.Config.ARGB_8888)
+        val picture = Bitmap.createBitmap(pixels, COLUMNS, 3, Bitmap.Config.ARGB_8888)
         shader.setInputBuffer("trail", BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-    }
-
-    private fun drawStars(along: (Float) -> Float) {
-        stars.fill(0f)
-        val visible = trail.beats.filter { along(it.seconds) in 0f..1f }
-        // Too many stars would melt into one bright band. Keep the strongest in each part of the message.
-        val shown = if (visible.size <= STAR_COUNT) visible
-            else visible.groupBy { (along(it.seconds) * STAR_COUNT).toInt() }.values.map { group -> group.maxBy { it.strength } }.take(STAR_COUNT)
-        val crowd = (9f / shown.size.coerceAtLeast(1)).coerceAtMost(1f)
-        shown.forEachIndexed { index, beat ->
-            val place = along(beat.seconds)
-            stars[4 * index] = place
-            stars[4 * index + 1] = trail.pitch(beat.seconds, 0.43f)
-            stars[4 * index + 2] = beat.strength * crowd
-            stars[4 * index + 3] = ((now - beat.start) / 0.12f).coerceIn(0f, 1f) * (place / 0.06f).coerceAtMost(1f)
-        }
-        shader.setFloatUniform("stars", stars)
     }
 
     override fun onAttachedToWindow() {
@@ -194,10 +174,10 @@ class VoiceWaveform(context: Context) : View(context) {
         const val COLUMNS = 256
         /** Speech that fits between the buttons while recording. */
         const val WINDOW_SECONDS = 3.6f
+        /** The ribbons narrow at their right end. New words come in just before that, where they show at once. */
+        const val LEAD_SECONDS = 0.43f
         const val ZOOM_SECONDS = 0.7f
         const val NOW_REACH = 0.06f
         const val WORKING_VOICE = 0.4f
-        /** Radians that the ribbons turn around each other along the capsule, as in the shader. */
-        const val TWIST = (2.2 * 2 * PI).toFloat()
     }
 }

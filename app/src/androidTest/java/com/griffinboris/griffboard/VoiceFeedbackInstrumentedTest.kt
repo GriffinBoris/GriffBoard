@@ -35,14 +35,16 @@ class VoiceFeedbackInstrumentedTest {
     private lateinit var waveform: VoiceWaveform
     private lateinit var window: Window
 
-    @Test fun ribbonsRecordTheVoiceFromLeftToRightAndLightUpAsTextIsWritten() = withWaveform(night = true) {
+    @Test fun ribbonsCarryTheVoiceToTheLeftAndLightUpAsTextIsWritten() = withWaveform(night = true) {
         show(VoiceController.State.RECORDING)
+        val early = waveform.width / 8 until waveform.width * 3 / 8
+        val late = waveform.width / 2 until waveform.width * 7 / 8
+        val resting = brightness(frame(), late)
         speak(1.2f)
-        val early = 0 until waveform.width / 3
-        val late = waveform.width * 2 / 3 until waveform.width
-        await("The first words should fill the capsule from the left") { brightness(frame(), early) > 1.5 * brightness(frame(), late) }
+        await("New words should light up the right end at once") { brightness(frame(), late) > 1.15 * resting }
+        val before = brightness(frame(), early)
         speak(2.4f)
-        await("More words should reach the right end") { brightness(frame(), late) > 0.7 * brightness(frame(), early) }
+        await("Older words should move to the left") { brightness(frame(), early) > 1.15 * before }
 
         val spoken = brightness(frame())
         show(VoiceController.State.TRANSCRIBING)
@@ -69,14 +71,17 @@ class VoiceFeedbackInstrumentedTest {
         show(VoiceController.State.RECORDING)
         speak(1.8f, hertz = 110f)
         speak(1.8f, hertz = 220f)
-        fun height(columns: IntRange): Double {
-            val picture = frame()
+        fun height(picture: Bitmap, columns: IntRange): Double {
             val rows = (0 until picture.height).map { row -> columns.sumOf { x -> channels(picture.getPixel(x, row)).max().toDouble().let { it * it } } }
             return 1 - rows.withIndex().sumOf { (row, light) -> row * light } / rows.sum() / picture.height
         }
-        await("The high words should sit above the low ones") {
-            height(waveform.width * 5 / 8 until waveform.width * 7 / 8) > height(waveform.width / 4 until waveform.width / 2) + 0.1
+        // The ribbons wave up and down, so compare their average height over a few waves.
+        val heights = List(20) {
+            SystemClock.sleep(200)
+            val picture = frame()
+            height(picture, picture.width * 9 / 16 until picture.width * 13 / 16) - height(picture, picture.width * 3 / 16 until picture.width * 7 / 16)
         }
+        assertTrue("The high words should sit above the low ones, but the difference is ${heights.average()}", heights.average() > 0.05)
     }
 
     @Test fun lightGalaxyLeavesWhiteAroundTheButtons() = withWaveform(night = false) {

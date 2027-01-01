@@ -16,7 +16,7 @@ GriffBoard is a single Android 13+ app module. It has no keyboard service, backe
 | `voice/VoiceTrail` | What the voice did since recording started: loudness, pitch and one beat per burst of speech. It holds no sound |
 | `voice/PcmRecording` | In-memory PCM chunks and conversion for Whisper |
 | `voice/VoiceWaveform` | Shows the latest words of the trail while recording, then the whole message with Whisper's progress |
-| `voice/RibbonShader` | GPU shader for the ribbons, the stars and the galaxy, which fades to plain white or dark around the buttons |
+| `voice/RibbonShader` | GPU shader for the ribbons, their dust and the galaxy, which fades to plain white or dark around the buttons |
 | `voice/CloudNoise` | Noise functions and their random table for the galaxy |
 | `voice/WhisperTranscriber` | Coroutine and JNI boundary, native job ownership |
 | `cpp/` | Pinned whisper.cpp build and JNI adapter |

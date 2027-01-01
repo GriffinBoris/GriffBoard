@@ -22,7 +22,6 @@ class VoiceTrailTest {
 
         assertEquals(4, trail.beats.size)
         trail.beats.zip(spoken).forEach { (beat, start) -> assertTrue(beat.seconds in start..start + 0.25f) }
-        assertEquals("Louder words leave stronger beats", trail.beats.sortedBy { it.strength }, trail.beats)
     }
 
     @Test fun theClickOfStartingTheMicrophoneIsNotABeat() {

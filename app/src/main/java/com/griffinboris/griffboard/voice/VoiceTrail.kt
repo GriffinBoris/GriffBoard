@@ -9,8 +9,8 @@ import kotlin.math.tanh
  * to draw than a short one.
  */
 class VoiceTrail {
-    /** One burst of voice, about one syllable. [strength] is its greatest loudness, from 0 to 1. */
-    class Beat(val start: Float, var seconds: Float, var strength: Float)
+    /** One burst of voice, about one syllable. [seconds] is its loudest moment. */
+    class Beat(val start: Float, var seconds: Float)
 
     private var totals = DoubleArray(CHANNELS * 256)
     private var frames = 0
@@ -51,12 +51,11 @@ class VoiceTrail {
             val spaced = seconds - (current?.seconds ?: 0f) > SHORTEST_GAP
             if (voice > quietest + RISE && spaced) {
                 loudest = voice
-                heard += Beat(seconds, seconds, voice)
+                heard += Beat(seconds, seconds)
             }
         } else if (voice > loudest) {
             loudest = voice
             current!!.seconds = seconds
-            current.strength = voice
         } else if (voice < loudest - RISE) {
             loudest = 0f
             quietest = voice
