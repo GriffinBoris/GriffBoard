@@ -31,6 +31,8 @@ class VoiceWaveform(context: Context) : View(context) {
     /** The latest moment that the ribbons show. It runs smoothly between microphone reads. */
     private var now = 0f
     private var voice = 0f
+    /** How much the voice speeds up the picture. It follows [voice] slowly, so single syllables do not jerk the waves. */
+    private var haste = 0f
     /** 0 shows the latest words and 1 the whole message. */
     private var zoom = 0f
     private var written = 0f
@@ -58,6 +60,7 @@ class VoiceWaveform(context: Context) : View(context) {
             trail.clear()
             now = 0f
             voice = 0f
+            haste = 0f
             zoom = 0f
             written = 0f
             writtenGoal = 0f
@@ -99,7 +102,6 @@ class VoiceWaveform(context: Context) : View(context) {
         val clock = AnimationUtils.currentAnimationTimeMillis()
         val seconds = (clock - lastFrame).coerceAtMost(50) / 1000f
         lastFrame = clock
-        time += seconds
         pulse = (pulse + seconds * 0.55f) % 1f
         if (state == VoiceController.State.RECORDING) {
             now += seconds
@@ -111,6 +113,8 @@ class VoiceWaveform(context: Context) : View(context) {
             voice += (WORKING_VOICE - voice) * (seconds * 6).coerceAtMost(1f)
             written += (writtenGoal - written) * (seconds * 7).coerceAtMost(1f)
         }
+        haste += ((if (state == VoiceController.State.RECORDING) voice else 0f) - haste) * (seconds * 5).coerceAtMost(1f)
+        time += seconds * (1 + VOICE_HASTE * haste)
     }
 
     /** How loud the voice is at the moment, all bands together. */
@@ -144,7 +148,7 @@ class VoiceWaveform(context: Context) : View(context) {
     private fun drawTrail(from: Float, to: Float) {
         // In a long message, words are narrower than the ribbons. Blend them with their neighbors.
         val word = maxOf(0.24f, 0.03f * (to - from))
-        val phrase = 0.2f * (to - from)
+        val phrase = 0.14f * (to - from)
         for (column in 0 until COLUMNS) {
             val moment = (from + (to - from) * column / (COLUMNS - 1)).coerceAtMost(now)
             fun levels(reach: Float, gain: Float): Int {
@@ -179,5 +183,6 @@ class VoiceWaveform(context: Context) : View(context) {
         const val ZOOM_SECONDS = 0.7f
         const val NOW_REACH = 0.06f
         const val WORKING_VOICE = 0.4f
+        const val VOICE_HASTE = 2.2f
     }
 }

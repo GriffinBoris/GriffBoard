@@ -30,7 +30,7 @@ Recording tests that require a selected model skip without one. The insertion te
 - Watch the galaxy for a full recording in light and dark mode. The clouds should be smooth, with no square blocks or repeating pattern. Emulators do not show this defect.
 - In light mode, check that the white around **×** and **✓** blends smoothly into the galaxy.
 - Start talking at once after tapping the mic. The first seconds should show no straight vertical lines.
-- Talk, get louder and softer, and pause. New words should light up at the right and drift to the left. The waves should grow with loud phrases and settle in pauses without becoming a thin line. Each word should throw dust off the ribbons, and the dust should settle when you stop.
+- Talk, get louder and softer, and pause. New words should light up at the right and drift to the left. The ribbons should clearly swell and speed up when you talk, also with a soft voice at arm's length, and settle almost flat in pauses. Each word should throw dust off the ribbons, and the dust should settle when you stop.
 - Try a recording longer than 30 seconds. Check that the timer and **×** stay readable over the moving galaxy in light and dark mode. Hold “ah” for blue and “sss” for teal. The ribbons should stay calm in pauses, including with a fan or traffic nearby. Tap **✓** and check that the whole message moves into view and lights up from left to right, the timer disappears and **×** can still cancel.
 - Check that **✓** appears where the mic was, and that the capsule closes into a checkmark after the text is inserted.
 - With touch vibration on, check for a light vibration on the mic, a firmer one on **✓**, and a distinct one when dictation stops unexpectedly.
@@ -40,6 +40,12 @@ Recording tests that require a selected model skip without one. The insertion te
 - Compare English Base, English Small and Turbo with the same phrases. Measure latency, memory, battery and temperature on the target phone.
 
 ## Standalone dictation results
+
+For the 0.5.13 ribbon movement, the 38 JVM tests and Android lint passed. The full device suite passed in light and dark mode on the Android 16 emulator with a placeholder model; the two tests that need Tiny English were skipped. The capsule and ribbon tests also passed in both themes with system animations off. Recorded speech at 0.04 times its volume, about the level of a voice on a phone, drew tall waves in phrases and nearly flat ribbons in pauses in the real capsule in both themes.
+
+The recorded speech that earlier versions were judged with is 20 to 60 times louder than Android's recording guideline gives for ordinary speech. In a desktop copy at phone level, the 0.5.12 picture changed only 14 percent more per frame while someone talked than in pauses. It now changes 77 percent more. Three things held the movement back: the levels expected a louder voice, a knock such as the tap on the mic counted as the loudest sound, and the waves followed the average of 1.4 seconds. A new JVM test for the first two fails on the old code.
+
+Table reads up to 0.4 cells off changed no pixel in six moments across both themes. Contrast of the timer, without its dark shadow, was typically 12.1:1 in light mode and 15.8:1 in dark mode, and 6.8:1 and 11.1:1 at the weakest of 150 moments. One capsule frame took about 8 percent longer than 0.5.12 on an Apple M4 graphics chip. Smoothness and battery use on a phone, a live voice and real transcription were not checked.
 
 For the 0.5.12 voice dust, the 37 JVM tests and Android lint passed. The full device suite passed in dark mode on the Android 16 emulator with a placeholder model. In light mode, the field test timed out once while it waited for the timer to show 0:01, which is visible for only one second. Other programs kept the computer busy at that time. The same test then passed four times in a row in each theme. The two tests that need Tiny English were skipped. The capsule and ribbon tests also passed in both themes with system animations off. Recorded speech played into the real capsule threw dust off the ribbons at each word in both themes.
 

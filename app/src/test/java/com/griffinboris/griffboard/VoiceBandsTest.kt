@@ -42,6 +42,13 @@ class VoiceBandsTest {
         }
     }
 
+    @Test fun aVoiceAtPhoneLevelMovesItsBandEvenAfterTheTapThatStartsRecording() {
+        val bands = VoiceBands()
+        bands.levels(tone(150, 0.15f), chunk)
+        repeat(10) { bands.levels(ShortArray(chunk), chunk) }
+        assertTrue(bands.hear(150, 0.006f)[0] > 0.6f)
+    }
+
     @Test fun quietVoicesMoveLikeLoudOnesAndPausesRegisterInOneRead() {
         for (amplitude in listOf(0.03f, 0.5f)) {
             val bands = VoiceBands()

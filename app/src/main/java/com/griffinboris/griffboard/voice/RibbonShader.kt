@@ -2,9 +2,10 @@ package com.griffinboris.griffboard.voice
 
 /**
  * Draws the whole recording capsule in one GPU pass: four ribbons of stardust in front of a dark galaxy.
- * Left to right is time. The waves are as tall as each phrase was loud, and each word brightens them in the color of its
- * sound. Each word also throws dust off the ribbons and lights up the galaxy behind it. While Whisper writes, the ribbons
- * wait dim and light up as far as the text has come. The galaxy fades to plain white or plain dark in a circle around each button.
+ * Left to right is time. The ribbons rest almost flat, and talking swells them into tall, fast waves. Each word brightens
+ * them in the color of its sound, throws dust off them and lights up the galaxy behind it. While Whisper writes, the
+ * ribbons wait dim and light up as far as the text has come. The galaxy fades to plain white or plain dark in a circle
+ * around each button.
  * It needs the functions in [cloudShader].
  */
 internal const val RIBBON_SHADER = """
@@ -112,7 +113,10 @@ vec4 main(vec2 point) {
     // The kind of sound sets the color: its strongest part shines, and the others step back.
     vec3 share = word / max(max(word.r, max(word.g, word.b)), 0.15);
     vec3 loud = mix(word, phrase, mix(0.45, 0.85, working));
+    // Height needs smoother numbers than color: a wave that follows every syllable has jagged peaks.
+    vec3 swell = mix(word, phrase, mix(0.85, 1.0, working));
     float ends = smoothstep(-0.1, 0.16, along) * (1.0 - smoothstep(0.84, 1.08, along));
+    float taper = smoothstep(-0.1, 0.2, along) * (1.0 - smoothstep(0.76, 1.1, along));
     float middle = place.y - 13.5 * (0.5 - trailAt(along, 1.0).r) - 0.5 * course;
     // Ribbon dust: smoke and fine grains in the color of the ribbon beside them, carried along with it.
     vec2 stream = vec2(place.x + time * 9.0, middle * 1.5) / 24.0;
@@ -147,19 +151,24 @@ vec4 main(vec2 point) {
     for (int index = 0; index < 4; index++) {
         float band = float(index);
         vec3 part = index == 0 ? vec3(1.0, 0.0, 0.0) : index == 1 ? vec3(0.0, 1.0, 0.0) : index == 2 ? vec3(0.0, 0.0, 1.0) : vec3(0.45, 0.45, 0.25);
-        float waves = index == 0 ? 1.2 : index == 1 ? 1.75 : index == 2 ? 2.6 : 0.9;
-        vec3 from = index == 0 ? BODY_FROM : index == 1 ? VOWEL_FROM : index == 2 ? CONSONANT_FROM : WHOLE_FROM;
-        vec3 to = index == 0 ? BODY_TO : index == 1 ? VOWEL_TO : index == 2 ? CONSONANT_TO : WHOLE_TO;
+        float waves = index == 0 ? 1.2 : index == 1 ? 1.75 : index == 2 ? 2.3 : 0.9;
+        vec3 first = index == 0 ? BODY_FROM : index == 1 ? VOWEL_FROM : index == 2 ? CONSONANT_FROM : WHOLE_FROM;
+        vec3 second = index == 0 ? BODY_TO : index == 1 ? VOWEL_TO : index == 2 ? CONSONANT_TO : WHOLE_TO;
         float shine = index == 3 ? 0.8 : dot(share, part);
-        float height = (5.0 + 14.5 * min(dot(phrase, part), 1.0)) * (0.9 + 0.3 * voice) * ends;
-        float strength = (0.5 + 0.8 * min(dot(loud, part), 1.0) * (0.45 + 0.55 * shine * shine)) * (0.9 + 0.3 * voice);
+        // The ribbons rest almost flat. Words swell them, and even a soft voice lifts them most of the way.
+        float lift = 1.0 - exp(-2.6 * dot(swell, part));
+        float height = (3.0 + 22.0 * lift) * (0.74 + 0.46 * voice) * taper;
+        float strength = (0.5 + 0.8 * min(dot(loud, part), 1.0) * (0.45 + 0.55 * shine * shine)) * (0.9 + 0.3 * voice) * (1.0 + 0.5 * lift);
         float nearest = 99.0;
         vec3 tint = vec3(0.0);
         for (int strand = 0; strand < 4; strand++) {
             float spread = (float(strand) - 1.5) / 1.5;
-            float phase = TURN * waves * along + time * waves * (1.5 + 0.25 * band) + band * 2.1 + spread * 0.95;
+            float phase = TURN * waves * along + time * waves * (1.5 + 0.25 * band) + band * 2.1 + spread * mix(0.95, 0.42, lift);
             float gap = middle - height * sin(phase) * (1.0 - 0.25 * spread * spread);
-            vec3 color = mix(from, to, 0.5 + 0.5 * sin(along * 5.5 + spread + time * 0.3 + band));
+            // Measured across the ribbon instead of straight up, so that steep waves stay as thin as flat ones.
+            float slope = height * cos(phase) * TURN * waves / (to - from);
+            gap /= sqrt(1.0 + 0.3 * slope * slope);
+            vec3 color = mix(first, second, 0.5 + 0.5 * sin(along * 5.5 + spread + time * 0.3 + band));
             float glow = 0.045 * exp(-abs(gap) / 9.0);
             if (abs(gap) < 14.0) {
                 // Dust runs along each strand in long streaks, so the ribbon looks spun instead of painted.
@@ -202,7 +211,7 @@ vec4 main(vec2 point) {
     // The clouds and dust dim behind the ribbons, so each ribbon keeps its own color.
     float front = max(ribbons.r, max(ribbons.g, ribbons.b));
     light *= (0.5 + 1.8 * stir * threads * threads) * (1.0 - 0.6 * waiting) * (0.2 + 0.8 * exp(-1.8 * front));
-    ribbons += dusty * (0.45 + 0.55 * exp(-0.9 * front));
+    ribbons += dusty * (0.25 + 0.75 * exp(-1.6 * front));
 
     // The galaxy wraps around the buttons. Its clouds soften the edge.
     vec3 space = mix(vec3(0.028, 0.03, 0.085), vec3(0.075, 0.04, 0.15), smoothstep(0.3, 0.7, dust) * reach);

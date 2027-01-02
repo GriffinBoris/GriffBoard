@@ -10,18 +10,21 @@ import kotlin.math.sqrt
 /**
  * Splits speech into the low body of the voice, vowels, and crisp consonants. Each level runs from 0 to 1
  * relative to the speaker's own loudness and the room's background noise, so quiet and loud voices move alike.
+ * Android asks phones to record 90 dB at a level of 0.076, so ordinary speech is only about 0.002 to 0.008.
  */
 class VoiceBands {
     private class Band(vararg val filters: Filter, val typicalSpeech: Float) {
         var loudest = typicalSpeech
+        var previous = 0f
+        var earlier = 0f
         var noise = QUIET_ROOM
     }
 
     private val bands = listOf(
-        Band(Filter(BODY_HZ, false), Filter(BODY_HZ, false), typicalSpeech = 0.012f),
+        Band(Filter(BODY_HZ, false), Filter(BODY_HZ, false), typicalSpeech = 0.004f),
         Band(Filter(BODY_HZ, true), Filter(BODY_HZ, true), Filter(CONSONANT_HZ, false), Filter(CONSONANT_HZ, false),
-            typicalSpeech = 0.010f),
-        Band(Filter(CONSONANT_HZ, true), Filter(CONSONANT_HZ, true), typicalSpeech = 0.006f),
+            typicalSpeech = 0.003f),
+        Band(Filter(CONSONANT_HZ, true), Filter(CONSONANT_HZ, true), typicalSpeech = 0.002f),
     )
 
     fun levels(samples: ShortArray, count: Int) = FloatArray(COUNT) { level(bands[it], samples, count) }
@@ -38,8 +41,11 @@ class VoiceBands {
         // Noise drops at once and rises slowly, so speech does not count as background.
         val seconds = count / AudioSignal.SAMPLE_RATE.toFloat()
         band.noise = minOf(loudness, band.noise * 1.36f.pow(seconds))
-        val faded = maxOf(band.loudest * 0.925f.pow(seconds), band.typicalSpeech)
-        band.loudest = maxOf(loudness, faded, band.noise * 10f)
+        // Only a sound that lasts counts as loud. Otherwise the tap that starts recording would make the voice look quiet.
+        val lasting = minOf(loudness, band.previous, band.earlier)
+        band.earlier = band.previous
+        band.previous = loudness
+        band.loudest = maxOf(lasting, band.loudest * 0.8f.pow(seconds), band.typicalSpeech, band.noise * 10f)
         val quietest = maxOf(band.noise * 2.5f, band.loudest / 20f)
         return (ln(loudness / quietest) / ln(band.loudest / quietest)).coerceIn(0f, 1f).pow(1.4f)
     }
